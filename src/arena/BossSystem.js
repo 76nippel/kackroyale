@@ -27,6 +27,11 @@ export const NEW_BOSS_TYPES = {
     name: 'GALAKTISCHER ABORTGOTT', hp: 1700, dmg: 26, speed: 2.8, radius: 2.2, xp: 300, score: 1200, range: 3.4, weak: 'strom',
     attacks: ['nova', 'rain', 'summon'], phase2: ['suck', 'fan', 'pools'], summon: 'alien', color: '#8a6aff', floats: true,
   },
+  // hidden raid boss: only after every secret room was found
+  urkacker: {
+    name: 'DER UR-KACKER', hp: 2200, dmg: 30, speed: 3.2, radius: 2.4, xp: 400, score: 2000, range: 3.6, weak: 'licht',
+    attacks: ['slam', 'charge', 'nova', 'summon'], phase2: ['fan', 'pools', 'rain', 'suck'], summon: 'riesenratte', color: '#c4304a',
+  },
 };
 
 // attack lists for the original bosses
@@ -213,4 +218,21 @@ export const NEW_BOSS_BUILDERS = {
     };
     return g;
   },
+};
+
+// the Ur-Kacker: the sewer king's body, darkened, bigger, with a burning core
+NEW_BOSS_BUILDERS.urkacker = () => {
+  const g = NEW_BOSS_BUILDERS.kloakenkoenig();
+  g.traverse((o) => {
+    if (!o.material?.color) return;
+    o.material = o.material.clone();
+    o.material.color.lerp(new THREE.Color('#2a0a10'), 0.55);
+  });
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 8), basicMat('#ff3a2a'));
+  core.position.set(0, 2.2, 1.2);
+  g.add(core);
+  g.scale.multiplyScalar(1.25);
+  const up = g.userData.update;
+  g.userData.update = (time, dt) => { up?.(time, dt); core.scale.setScalar(1 + Math.sin(time * 6) * 0.2); };
+  return g;
 };

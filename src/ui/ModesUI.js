@@ -110,7 +110,7 @@ export class RaidUI {
       ${lvlOk ? '' : `<p class="bad">🔒 Ab Spielerlevel ${RAID_MIN_LEVEL} (du bist Level ${save.player.level}).</p>`}
       ${teamLine(save)}
       <h3>Boss</h3>
-      <div class="raid-bosses">${RAID_BOSSES.map((b) => {
+      <div class="raid-bosses">${RAID_BOSSES.filter((b) => !b.hidden || save.secrets.urkacker).map((b) => {
         const wins = RAID_DIFF_ORDER.reduce((a, d) => a + (r.wins[key(b.id, d)] || 0), 0);
         return `<button class="raid-boss ${b.id === this.boss ? 'on' : ''}" data-boss="${b.id}"><b>${esc(BOSS_TYPES[b.id]?.name || b.id)}</b><small>${BIOMES[b.biome].icon} ${esc(BIOMES[b.biome].name)} · ${wins} Siege</small></button>`;
       }).join('')}</div>

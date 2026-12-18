@@ -10,6 +10,7 @@ import { MUTATIONS } from '../creatures/MutationSystem.js';
 import { getSpecies, rarityTier, RARITY_TIERS } from '../creatures/CreatureDatabase.js';
 import { ProductionAnimation } from './ProductionAnimation.js';
 import { FusionAnimation } from '../fusion/FusionAnimation.js';
+import { CreatureBase } from './CreatureBase.js';
 
 export const LAB_POS = new THREE.Vector3(8, 0, -1);
 export const PREVIEW_POS = new THREE.Vector3(10.6, 0, -1);
@@ -26,6 +27,7 @@ const PRESETS = {
   menu: { target: new THREE.Vector3(1, 1.3, -1), dist: 9, yaw: 0.6, pitch: 0.2 },
   shop: { target: new THREE.Vector3(3.6, 1.6, -6.2), dist: 5.2, yaw: -0.1, pitch: 0.1 },
   fusion: { target: new THREE.Vector3(11.6, 1.5, -1), dist: 7.4, yaw: 0.0, pitch: 0.2 },
+  base: { target: new THREE.Vector3(-39, 0.5, 1), dist: 23, yaw: 0.3, pitch: 0.62 }, // shifted so the side panel doesn't cover the base
 };
 
 export function buildToilet() {
@@ -75,6 +77,7 @@ export class Lobby {
     this.autoOrbit = false;
     this.busy = false; // during sequences
     this.buildRoom();
+    this.base = new CreatureBase(this);
     this.setHuman(game.save.human);
     this.setupInput(game.renderer.domElement);
   }
@@ -154,6 +157,7 @@ export class Lobby {
     fridge.position.set(-6.5, 0, -2.5);
     fridge.rotation.y = 0.6;
     s.add(fridge);
+    this.clickables = [[fridge, 'kuehlschrank']];
     this.fridgePos = new THREE.Vector3(-6, 2.2, -1.8);
 
     // lab: pedestals, tubes, monitor
@@ -204,6 +208,7 @@ export class Lobby {
     const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), mat('#ffffff', { map: posterTex }));
     poster.position.set(-2.5, 4, -7.95);
     s.add(poster);
+    this.clickables.push([poster, 'poster']);
     this.buildShopCorner();
     this.buildReactor();
   }
@@ -372,6 +377,11 @@ export class Lobby {
 
   setPreset(name, instant = false) {
     const p = PRESETS[name] || PRESETS.human;
+    this.presetName = name;
+    // the base lies far away: open up the fog there, keep the cosy room fog elsewhere
+    this.scene.fog.near = name === 'base' ? 30 : 14;
+    this.scene.fog.far = name === 'base' ? 70 : 32;
+    if (name === 'base') instant = true;
     this.camGoal = { ...p, target: p.target.clone() };
     this.autoOrbit = name === 'menu';
     if (instant) this.cam = { ...p, target: p.target.clone() };
@@ -380,12 +390,23 @@ export class Lobby {
   setupInput(el) {
     let dragging = false;
     let lx = 0, ly = 0;
+    let sx = 0, sy = 0;
+    const ray = new THREE.Raycaster();
     el.addEventListener('pointerdown', (e) => {
       if (this.game.mode !== 'lobby' || this.busy) return;
       dragging = true;
-      lx = e.clientX; ly = e.clientY;
+      lx = sx = e.clientX; ly = sy = e.clientY;
     });
-    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointerup', (e) => {
+      // a click (not a drag) on a clickable object in the room
+      if (dragging && Math.hypot(e.clientX - sx, e.clientY - sy) < 5 && this.clickables) {
+        const r = el.getBoundingClientRect();
+        ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+        const hit = this.clickables.find(([o]) => ray.intersectObject(o, true).length);
+        if (hit) this.game.onLobbyClick?.(hit[1]);
+      }
+      dragging = false;
+    });
     window.addEventListener('pointermove', (e) => {
       if (!dragging) return;
       this.camGoal.yaw -= (e.clientX - lx) * 0.006;
@@ -523,6 +544,7 @@ export class Lobby {
         this.particles.emit(new THREE.Vector3(LAB_POS.x, 0.8, LAB_POS.z), { count: 1, color: MUTATIONS[k].color, speed: 0.8, gravity: -1, life: 1.2, size: 0.12, radius: 0.8 });
       }
     }
+    if (this.presetName === 'base') this.base.update(dt, t);
     this.particles.update(dt);
   }
 

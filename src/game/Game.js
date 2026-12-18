@@ -16,6 +16,8 @@ import { createCreature, addXp, displayName } from '../creatures/Creature.js';
 import { registerCreature, updateBestLevel } from '../creatures/Kackdex.js';
 import { Arena } from './Arena.js';
 import { finishMode } from '../modes/finishMode.js';
+import { discoverSecret, secretRecipe, CODEWORD } from '../progression/SecretSystem.js';
+import { checkMastery, TRACKS, prestigeBonus } from '../progression/MasterySystem.js';
 import { Input } from './Input.js';
 import { UI } from '../ui/UI.js';
 import { esc } from '../ui/dom.js';
@@ -44,7 +46,15 @@ export class Game {
     window.addEventListener('resize', () => this.resize());
     // audio needs a user gesture
     window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
-    window.addEventListener('keydown', () => this.audio.unlock());
+    window.addEventListener('keydown', (e) => {
+      this.audio.unlock();
+      // easter egg: type the codeword in the lobby (not while typing in a text field)
+      if (this.mode !== 'lobby' || e.target.closest?.('input, textarea') || e.key.length !== 1) return;
+      this.typed = (this.typed + e.key.toLowerCase()).slice(-CODEWORD.length);
+      if (this.typed === CODEWORD) this.secret('codewort');
+    });
+    this.typed = '';
+    this.clicks = {};
     this.renderer.domElement.addEventListener('click', () => {
       if (this.mode === 'arena' && this.arena && !this.arena.paused && !this.arena.over && !this.input.locked) this.input.requestLock();
     });
@@ -69,6 +79,12 @@ export class Game {
     teamOf(this.save); // team always matches the real creature list
     clockOk(this.save); // remembers the latest time seen (login-reward clock guard)
     const unlocked = checkAchievements(this.save);
+    const masteries = checkMastery(this.save);
+    if (!silent) for (const m of masteries) {
+      this.ui.toast(`${TRACKS[m.track].icon} <b>${esc(TRACKS[m.track].name)} Stufe ${m.level}!</b>${m.title ? `<br><small>Neuer Titel: ${esc(m.title)}</small>` : ''}<br><small>🎁 ${esc(m.text)}</small>`, 'ach');
+      this.audio.play('levelup');
+    }
+    if (masteries.length) unlocked.push(...masteries.map((m) => ({ name: `${TRACKS[m.track].name} Stufe ${m.level}`, desc: m.title ? `Titel: ${m.title}` : '', rewardText: m.text })));
     this.saveSystem.save(this.save);
     if (!silent) for (const a of unlocked) {
       this.ui.toast(`🏆 Erfolg freigeschaltet: <b>${esc(a.name)}</b><br><small>${esc(a.desc)}</small>${a.rewardText ? `<br><small>🎁 ${esc(a.rewardText)}</small>` : ''}`, 'ach');
@@ -76,6 +92,27 @@ export class Game {
     }
     if (unlocked.length) this.saveSystem.save(this.save); // rewards were granted after the first save
     return unlocked;
+  }
+
+  // a secret was found: big reveal, reward toast
+  secret(id) {
+    const r = discoverSecret(this.save, id);
+    if (!r) return null;
+    this.audio.play('secret');
+    this.ui.flash('#c46bff', 0.5);
+    this.ui.bigText('GEHEIMNIS ENTDECKT!', '#c46bff');
+    this.ui.toast(`🔮 <b>${esc(r.def.name)}</b>${r.text ? `<br><small>🎁 ${esc(r.text)}</small>` : ''}`, 'ach');
+    this.persist();
+    if (this.mode === 'lobby') this.ui.lobby.refreshTop();
+    return r;
+  }
+
+  // clicks on objects in the lobby room (some are easter eggs)
+  onLobbyClick(id) {
+    this.clicks[id] = (this.clicks[id] || 0) + 1;
+    this.audio.play(id === 'kuehlschrank' ? 'chomp' : 'click');
+    if (id === 'poster' && this.clicks[id] >= 7) this.secret('poster');
+    if (id === 'kuehlschrank' && this.clicks[id] >= 5) this.secret('kuehlschrank');
   }
 
   persistSoon() {
@@ -161,12 +198,15 @@ export class Game {
       return;
     }
     const res = computeProduction(foodIds);
+    const recipe = secretRecipe(foodIds);
+    if (recipe) res.speciesId = recipe.species;
     const c = createCreature(this.save.nextUid++, res.speciesId, { mutations: res.mutations, traits: res.traits, bonus: res.bonus, fed: res.fed });
     this.save.creatures.push(c);
     this.save.activeCreature = c.uid;
     const isNew = registerCreature(this.save, c);
     this.save.stats.produced++;
     this.persist();
+    if (recipe) setTimeout(() => this.secret(recipe.secret), 6500); // after the reveal card
 
     this.mode = 'production';
     this.ui.showScreen('none');
@@ -203,8 +243,8 @@ export class Game {
     const biome = getBiome(res.biome);
     // boosters bought in the shop last a number of runs
     const b = save.boosters;
-    const coinMult = (b.coins > 0 ? 2 : 1) * biome.reward;
-    const xpMult = b.xp > 0 ? 2 : 1;
+    const coinMult = (b.coins > 0 ? 2 : 1) * biome.reward * prestigeBonus(save);
+    const xpMult = (b.xp > 0 ? 2 : 1) * prestigeBonus(save);
     const boostersUsed = Object.entries(b).filter(([, n]) => n > 0).map(([k]) => k);
     for (const k of boostersUsed) b[k]--;
     res.currency = Math.round(res.currency * coinMult);
@@ -253,7 +293,12 @@ export class Game {
     st.bestWave = Math.max(st.bestWave, res.wave);
     st.playTime += res.time;
     if (res.secretFound) st.secretsFound++;
+    st.damageDealt = (st.damageDealt || 0) + (res.damage || 0);
+    if (res.reason === 'death') st.arenaLosses = (st.arenaLosses || 0) + 1; else if (res.wave >= 5 || res.bossKills || res.mode?.cleared || res.mode?.won) st.arenaWins = (st.arenaWins || 0) + 1;
     const rank = res.score > 0 && !res.mode ? recordHighscore(save, { score: res.score, wave: res.wave, kills: res.kills, species: c?.speciesId || '?' }) : 0;
+    if (res.secretFound) discoverSecret(save, `raum_${res.biome}`) && (res.secretText = `🔮 Geheimnis entdeckt: Geheimraum ${biome.name}`);
+    if (res.mode?.kind === 'raid' && res.mode.won && res.mode.boss === 'urkacker' && discoverSecret(save, 'urkacker_sieg')) res.secretText = '🔮 Der Ur-Kacker ist besiegt. Der Ur-Haufen schließt sich dir an!';
+    if (res.opaDone && discoverSecret(save, 'opa')) res.secretText = '🔮 Opa Ratte ist glücklich und schenkt dir 2 Entwicklungs-Kerne.';
     const achievements = this.persist(true);
 
     this.input.enabled = false;
@@ -266,7 +311,7 @@ export class Game {
     this.audio.music('lobby');
     if (levelUps) this.audio.play('levelup');
     if (biomeInfo.completedNow) this.audio.play('bossDefeated');
-    this.ui.showResults(res, { rank, levelUps, level: c?.level, name: c ? displayName(c) : '', achievements, biome, biomeInfo, modeLines, playerUps, playerLevel: save.player.level }, () => this.goLobby('kollektion'));
+    this.ui.showResults(res, { rank, levelUps, level: c?.level, name: c ? displayName(c) : '', achievements, biome, biomeInfo, modeLines: res.secretText ? [...modeLines, res.secretText] : modeLines, playerUps, playerLevel: save.player.level }, () => this.goLobby('kollektion'));
   }
 
   // ---------- loop ----------

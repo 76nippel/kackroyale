@@ -1,5 +1,6 @@
 // Panel: owned creatures — choose active, rename, dress up, release, open in lab.
 import { inTraining } from '../progression/TrainingSystem.js';
+import { creatureStars, nextStar } from '../progression/MasterySystem.js';
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { xpForLevel, displayName, MAX_LEVEL } from '../creatures/Creature.js';
 import { RARITIES } from '../inventory/FoodDatabase.js';
@@ -36,7 +37,7 @@ export class CollectionUI {
         const xpMax = xpForLevel(c.level);
         const active = c.uid === save.activeCreature;
         const extra = `
-          <div class="xp"><div class="sbar"><i style="width:${c.level >= MAX_LEVEL ? 100 : (c.xp / xpMax) * 100}%;background:#c46bff"></i></div><small>${c.level >= MAX_LEVEL ? 'MAX' : `${c.xp}/${xpMax} XP`} · ${c.kills} Kills</small></div>
+          <div class="xp"><div class="sbar"><i style="width:${c.level >= MAX_LEVEL ? 100 : (c.xp / xpMax) * 100}%;background:#c46bff"></i></div><small>${c.level >= MAX_LEVEL ? 'MAX' : `${c.xp}/${xpMax} XP`} · ${c.kills} Kills · Meisterschaft ${'⭐'.repeat(creatureStars(c)) || '–'}${nextStar(c) ? ` (nächster Stern bei ${nextStar(c)} Kills)` : ' (max)'}</small></div>
           <div class="row">
             ${active ? '<span class="tag active">AKTIV</span>' : `<button class="btn small" data-act="active" data-uid="${c.uid}">Aktiv setzen</button>`}
             <button class="btn small" data-act="arena" data-uid="${c.uid}">⚔ Arena</button>
@@ -85,6 +86,7 @@ export class CollectionUI {
           if (a === 'ok') {
             const v = box.querySelector('[data-in]').value.trim().slice(0, 20);
             c.nickname = v && v !== (c.fusionName || getSpecies(c.speciesId).name) ? v : null;
+            if (v.toLowerCase() === 'kalle') this.game.secret('kalle');
             this.game.persist();
             this.lui.refresh();
           }

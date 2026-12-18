@@ -47,6 +47,7 @@ export class CombatSystem {
     dmg *= em;
     dmg = Math.max(1, Math.round(dmg));
     e.hp -= dmg;
+    a.run.damage = (a.run.damage || 0) + Math.min(dmg, Math.max(0, e.hp + dmg));
     e.hitFlash();
     if (opts.knock && !e.isBoss) e.knock.addScaledVector(opts.knock, 1);
     else if (opts.knock) e.knock.addScaledVector(opts.knock, 0.15);

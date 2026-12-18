@@ -19,6 +19,7 @@ export const SKINS = {
   raid_gummi:        { name: 'Pümpelgummi', color: '#c81a2a', shiny: true, rarity: 'epic', exclusive: true },
   raid_entzuendet:   { name: 'Entzündet', color: '#ff3a5a', emissive: '#8a0010', anim: 'pulse', rarity: 'legendary', exclusive: true },
   raid_sternenstaub: { name: 'Sternenstaub', color: '#1a0a4a', emissive: '#6a4dff', anim: 'rainbow', shiny: true, rarity: 'mythical', exclusive: true },
+  raid_urkacker:     { name: 'Urschlamm', color: '#2a0a10', emissive: '#c4304a', anim: 'pulse', shiny: true, rarity: 'mythical', exclusive: true },
   regenbogen: { name: 'Regenbogen', color: '#ff4a4a', anim: 'rainbow', shiny: true, rarity: 'mythical', price: { crystals: 15 } },
 };
 

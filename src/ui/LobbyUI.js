@@ -25,6 +25,9 @@ import { TrainingUI } from './TrainingUI.js';
 import { HatcheryUI } from './HatcheryUI.js';
 import { RewardsUI } from './RewardsUI.js';
 import { SkillTreeUI } from './SkillTreeUI.js';
+import { BaseUI } from './BaseUI.js';
+import { ProfileUI } from './ProfileUI.js';
+import { machineStored, labReady } from '../progression/BaseSystem.js';
 import { DungeonUI, RaidUI } from './ModesUI.js';
 import { pointsFree } from '../creatures/SkillTree.js';
 import { dailyChallenge } from '../progression/DungeonSystem.js';
@@ -33,6 +36,7 @@ import { creatureElements, teamSynergies, advantageVs, BIOME_ELEMENT, elIcon, el
 // [id, label, icon, area style]
 const TABS = [
   ['mensch', 'Customizing', '🧍', 'custom'],
+  ['basis', 'Basis', '🏠', 'misc'],
   ['fuettern', 'Füttern', '🍽️', 'custom'],
   ['shop', 'Shop', '🛒', 'shop'],
   ['inventar', 'Inventar', '🎒', 'inv'],
@@ -47,6 +51,7 @@ const TABS = [
   ['brut', 'Brutstation', '🥚', 'misc'],
   ['belohnungen', 'Belohnungen', '🎁', 'misc'],
   ['aufgaben', 'Aufgaben', '📜', 'quests'],
+  ['profil', 'Profil', '📊', 'misc'],
   ['upgrades', 'Upgrades', '⬆️', 'misc'],
   ['erfolge', 'Erfolge', '🏆', 'misc'],
   ['optionen', 'Optionen', '⚙️', 'misc'],
@@ -66,6 +71,7 @@ export class LobbyUI {
           <div class="cur" title="${CURRENCY.name}">${CURRENCY.icon} <b data-l="cur">0</b></div>
           <div class="cur crys" title="${CRYSTALS.name}">${CRYSTALS.icon} <b data-l="crys">0</b></div>
           <div class="plvl" title="Spielerlevel"><b data-l="plvl">Lv 1</b><div class="sbar"><i data-l="pxp"></i></div></div>
+          <div class="ptitle" data-l="ptitle"></div>
           <div class="dexp" title="Kackdex-Fortschritt">📖 <b data-l="dex">0%</b></div>
           <div class="active" data-l="active"></div>
           <button class="btn go" data-l="arena">⚔ ARENA</button>
@@ -87,6 +93,8 @@ export class LobbyUI {
       labor: new EvolutionUI(this),
       training: new TrainingUI(this),
       faehigkeiten: new SkillTreeUI(this),
+      basis: new BaseUI(this),
+      profil: new ProfileUI(this),
       dungeon: new DungeonUI(this),
       raid: new RaidUI(this),
       brut: new HatcheryUI(this),
@@ -175,7 +183,8 @@ export class LobbyUI {
     const q = (k) => this.el.querySelector(`[data-l="${k}"]`);
     q('cur').textContent = s.currency;
     q('crys').textContent = s.crystals;
-    q('plvl').textContent = `Lv ${s.player.level}`;
+    q('plvl').textContent = `${s.prestige ? `${'★'.repeat(Math.min(5, s.prestige))} ` : ''}Lv ${s.player.level}`;
+    q('ptitle').textContent = s.mastery.title || '';
     q('pxp').style.width = `${Math.min(100, (s.player.xp / playerXpFor(s.player.level)) * 100)}%`;
     q('dex').textContent = `${dexProgress(s).percent}%`;
     const c = s.creatures.find((x) => x.uid === s.activeCreature);
@@ -188,6 +197,7 @@ export class LobbyUI {
       shop: freeRewardReady(s) ? '!' : 0,
       training: s.training.slots.filter((t) => isDone(t, now)).length,
       brut: incubating(s).filter((e) => now >= e.end).length,
+      basis: machineStored(s, now) >= 50 || labReady(s, now) ? '!' : 0,
       faehigkeiten: s.creatures.filter((c) => pointsFree(c) > 0).length,
       dungeon: s.dungeon.dailyDone !== dailyChallenge(now).key && s.dungeon.unlocked.includes('normal') ? '!' : 0,
       belohnungen: (loginState(s, now).ready ? 1 : 0) + wheelState(s, now).free,

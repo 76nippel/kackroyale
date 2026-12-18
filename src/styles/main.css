@@ -514,3 +514,16 @@ select.mini { font-size: 11px; padding: 3px 4px; max-width: 130px; }
 .raid-boss { display: flex; flex-direction: column; text-align: left; background: var(--panel2); color: var(--text); border: 2px solid var(--line); border-radius: 6px; padding: 6px; cursor: pointer; font-family: var(--body); }
 .raid-boss.on { border-color: var(--red); box-shadow: 0 0 10px rgba(232, 74, 58, 0.6); }
 .raid-boss small { color: var(--muted); }
+
+/* ---------- base, profile ---------- */
+.decor { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.decor select { width: 100%; }
+.swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #000; vertical-align: middle; }
+.mastery { background: var(--panel2); border: 2px solid var(--line); border-radius: 6px; padding: 6px; margin: 4px 0; }
+.mastery small { color: var(--muted); display: block; margin-top: 3px; }
+.secrets { display: flex; flex-wrap: wrap; gap: 4px; }
+.secret { font-size: 11px; background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; color: var(--muted); }
+.secret.got { color: #e0c8ff; border-color: #c46bff; }
+.prestige, .title-badge { color: var(--yellow); text-shadow: 1px 1px 0 #000; }
+.ptitle { font-family: var(--head); font-size: 11px; color: var(--yellow); max-width: 150px; }
+table.stats td:last-child { text-align: right; }

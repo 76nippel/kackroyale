@@ -13,6 +13,8 @@ export const EGG_TIERS = {
   mythisch: { name: 'Mythisches Ei', icon: '🌟', color: '#ff4f6d', secs: 1800, weights: { epic: 35, legendary: 45, mythical: 17, divine: 3 } },
 };
 export const INCUBATORS = 2;
+// the hatchery annex in the creature base adds one more
+export const incubatorCount = (save) => INCUBATORS + (save.base?.buildings?.includes('brut') ? 1 : 0);
 export const MAX_EGGS = 20;
 
 // secret species and fusion-recipe results never hatch from eggs: they stay special
@@ -35,7 +37,7 @@ export function incubate(save, eggId, now = Date.now()) {
   const egg = save.eggs.find((e) => e.id === eggId);
   if (!egg || egg.slot != null) return 'Ei nicht gefunden';
   const used = new Set(incubating(save).map((e) => e.slot));
-  const slot = [...Array(INCUBATORS).keys()].find((s) => !used.has(s));
+  const slot = [...Array(incubatorCount(save)).keys()].find((s) => !used.has(s));
   if (slot === undefined) return 'Alle Brutkästen belegt';
   egg.slot = slot;
   egg.start = now;

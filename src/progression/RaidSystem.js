@@ -8,6 +8,7 @@ export const RAID_BOSSES = [
   { id: 'puempel', biome: 'daemon', skin: 'raid_gummi' },
   { id: 'haemorrhoiden_colossus', biome: 'daemon', skin: 'raid_entzuendet' },
   { id: 'abortgott', biome: 'galaxie', skin: 'raid_sternenstaub' },
+  { id: 'urkacker', biome: 'daemon', skin: 'raid_urkacker', hidden: true }, // appears after all secret rooms
 ];
 export const RAID_DIFFS = {
   normal:   { name: 'Normal',     icon: '🟡', hp: 2.5, dmg: 1.2, par: 120, adds: 28, egg: 'selten', crystals: 2 },
@@ -45,5 +46,5 @@ export function recordRaid(save, { boss, diff, won, time, day }) {
 
 const MUTAGEN_BY_BOSS = {
   kloschuessel: 'mutagen_schleim', kloakenkoenig: 'mutagen_schleim', desinfektor: 'mutagen_eis', salmonellen_satan: 'mutagen_giftig',
-  lava_darmzerstoerer: 'mutagen_feuer', puempel: 'mutagen_elektrisch', haemorrhoiden_colossus: 'mutagen_daemonisch', abortgott: 'mutagen_kosmisch',
+  lava_darmzerstoerer: 'mutagen_feuer', urkacker: 'mutagen_radioaktiv', puempel: 'mutagen_elektrisch', haemorrhoiden_colossus: 'mutagen_daemonisch', abortgott: 'mutagen_kosmisch',
 };

@@ -19,6 +19,7 @@ export const MODES = {
 
 export const MAX_POINTS = 40; // per stat, so training never replaces levels, fusion and mutations
 export const TRAINING_SLOTS = 2;
+export const trainingSlots = (save) => TRAINING_SLOTS + (save.base?.buildings?.includes('training') ? 1 : 0);
 
 // rarer creatures learn a bit faster
 const TIER_BONUS = { common: 1, uncommon: 1, rare: 1.05, epic: 1.1, legendary: 1.2, mythical: 1.25, divine: 1.3, secret: 1.35 };
@@ -30,7 +31,7 @@ export function canTrain(save, c, station, mode) {
   const m = MODES[mode];
   if (!STATIONS[station] || !m) return 'Unbekanntes Training';
   if (inTraining(save, c.uid)) return 'Trainiert bereits';
-  if (save.training.slots.length >= TRAINING_SLOTS) return 'Alle Trainingsplätze belegt';
+  if (save.training.slots.length >= trainingSlots(save)) return 'Alle Trainingsplätze belegt';
   if ((c.train?.[station] || 0) >= MAX_POINTS) return `${STATIONS[station].stat} ist ausgereizt`;
   if (save.currency < m.coins) return 'Zu wenig Kackcoins';
   if (save.crystals < m.crystals) return 'Zu wenig Mutationskristalle';

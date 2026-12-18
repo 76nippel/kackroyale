@@ -71,6 +71,14 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 - **Dungeon** (Tab „Dungeon“): 4 Stufen (Leicht 5 Räume bis Albtraum 10 Räume), zufällige Räume (Kampf, Fallen, Elite-Wache, Schatzkammer, Ereignis), Boss am Ende, Gegner werden mit jedem Raum stärker. Nach jedem Raum eine Truhe (Kackcoins, Items, Mutagene, Eier, Entwicklungs-Kerne) und die Wahl: tiefer oder Beute sichern. Wer fällt, behält die Hälfte der Truhen-Coins und -Items. Tages- und Wochen-Herausforderung mit Modifikator (Horde, Elite-Nest, Glaskanone). Alle 5 Kanalisations-Umgebungen
 - **Boss-Raid** (Tab „Boss-Raid“, ab Spielerlevel 3): alle 8 Bosse einzeln auf Normal, Heroisch, Legendär, mit Verstärkungswellen, Zielzeit, Bestzeiten und Versuchen. Sieg: Ei (selten bis mythisch), Mutagen, Entwicklungs-Kern, Kristalle einmal pro Boss und Tag. Der erste Sieg auf Heroisch schaltet einen von 8 exklusiven Raid-Skins frei
 
+## Gameplay-Erweiterung (Phase 3)
+
+- **Kreaturenbasis** (Tab „Basis“): eigenes 3D-Gelände, in dem deine Kreaturen herumlaufen, sich ausruhen und einander begrüßen. 5 Ausbaustufen (mehr Platz, größere Fläche, mehr Deko-Plätze), Gebäude mit echter Wirkung: Produktionsmaschine (Kackcoins pro Stunde, max. 12 h Vorrat), Prunk-Gehege und Heiligtum (eigene Bereiche für epische bis geheime Kreaturen), Brutstation-Anbau (+1 Brutkasten), Mutationslabor (1 Mutagen pro Tag), Trainingsplatz (+1 Trainingsplatz). 8 Dekorationen und 4 Böden
+- **Geheimnisse**: geheime Produktionsrezepte, Easter Eggs in der Lobby, ein Codewort, Opa Ratte (seltener NPC in der Arena mit Auftrag), Geheimräume in allen 5 Biomen, ein versteckter Raid-Boss und eine Kreatur, die es nur durch ihn gibt. Nur ein Teil der Hinweise wird im Profil angezeigt
+- **Meisterschaften**: Arena, Produktion, Fusion, Dungeon und Boss mit je 10 Stufen, Belohnungen, Titeln (in der Topleiste wählbar) und Trophäen. Kreaturen-Meisterschaft: Sterne durch Kills (+2 % Angriff pro Stern, 5 Sterne = goldene Aura)
+- **Prestige** ab Spielerlevel 30: nur nach Eintippen von „PRESTIGE“. Setzt ausschließlich das Spielerlevel zurück und gibt dauerhaft +5 % Kackcoins und XP. Kreaturen, Inventar, Währung, Kackdex und Erfolge bleiben
+- **Profil** (Tab „Profil“): Arena-Siege und Niederlagen, Bosskämpfe, Produktion, Kackdex, Fusionen, Mutationen, seltenste Kreatur, höchster Level, verursachter Schaden, beste Arena-Kreatur, Dungeon-Rekorde, Erfolge, Meisterschaften, Geheimnisse
+
 ## Struktur
 
 ```

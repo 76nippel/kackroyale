@@ -399,3 +399,71 @@ test('raid: records best time, crystals once per boss per day, first heroic win 
   assert.equal(h.reward.skin, 'raid_sternenstaub');
   assert.equal(R.recordRaid(s, { boss: 'abortgott', diff: 'heroisch', won: false, time: 30, day: 6 }).reward, null);
 });
+
+test('secrets: found once with reward, secret recipe, all rooms wake the hidden boss', async () => {
+  const S = await import('../src/progression/SecretSystem.js');
+  const s = defaultSave();
+  const c0 = s.crystals;
+  assert.ok(S.discoverSecret(s, 'codewort'));
+  assert.equal(S.discoverSecret(s, 'codewort'), null);
+  assert.equal(s.crystals, c0 + 2);
+  assert.equal(S.secretRecipe(['schimmelkaese', 'pilzpfanne', 'schattenpilz']).species, 'kackchimaere');
+  assert.equal(S.secretRecipe(['schimmelkaese', 'pilzpfanne', 'pilzpfanne']), null);
+  for (const id of ['kloake', 'gift', 'lava', 'daemon']) S.discoverSecret(s, `raum_${id}`);
+  assert.ok(!s.secrets.urkacker);
+  S.discoverSecret(s, 'raum_galaxie');
+  assert.ok(s.secrets.urkacker);
+  const n = s.creatures.length;
+  S.discoverSecret(s, 'urkacker_sieg');
+  assert.equal(s.creatures.length, n + 1);
+  assert.equal(s.creatures.at(-1).speciesId, 'ur_haufen');
+});
+
+test('mastery and prestige: levels grant once, prestige keeps everything but player level', async () => {
+  const M = await import('../src/progression/MasterySystem.js');
+  const s = defaultSave();
+  s.stats.kills = M.threshold('arena', 3);
+  const ups = M.checkMastery(s);
+  assert.equal(ups.filter((u) => u.track === 'arena').length, 3);
+  assert.equal(M.checkMastery(s).length, 0);
+  assert.ok(M.unlockedTitles(s).includes('Kanal-Kämpfer'));
+  s.creatures.push(createCreature(s.nextUid++, 'mini_kack'));
+  s.inventory.fusionskern = 2;
+  s.player.level = 10;
+  assert.ok(M.doPrestige(s, 'PRESTIGE'), 'level too low');
+  s.player.level = 31;
+  assert.ok(M.doPrestige(s, 'ja'), 'needs typed word');
+  const coins = s.currency;
+  assert.equal(M.doPrestige(s, 'prestige'), null);
+  assert.equal(s.player.level, 1);
+  assert.equal(s.prestige, 1);
+  assert.equal(s.creatures.length, 1);
+  assert.equal(s.inventory.fusionskern, 2);
+  assert.equal(s.currency, coins);
+  assert.ok(Math.abs(M.prestigeBonus(s) - 1.05) < 1e-9);
+  assert.equal(M.creatureStars({ kills: 120 }), 2);
+});
+
+test('base: upgrade, buildings with effects, machine capped and clock-safe', async () => {
+  const B = await import('../src/progression/BaseSystem.js');
+  const { incubatorCount } = await import('../src/progression/EggSystem.js');
+  const { trainingSlots } = await import('../src/progression/TrainingSystem.js');
+  const s = defaultSave();
+  s.currency = 100000; s.crystals = 50;
+  assert.ok(B.build(s, 'brut'), 'needs level 2');
+  assert.equal(B.upgradeBase(s), null);
+  assert.equal(B.build(s, 'brut'), null);
+  assert.equal(incubatorCount(s), 3);
+  for (let i = 0; i < 2; i++) B.upgradeBase(s);
+  assert.equal(B.build(s, 'training'), null);
+  assert.equal(trainingSlots(s), 3);
+  assert.equal(B.build(s, 'maschine'), null);
+  for (let i = 0; i < 4; i++) s.creatures.push(createCreature(s.nextUid++, 'mini_kack'));
+  const t0 = s.base.machineAt;
+  assert.equal(B.machineStored(s, t0 + 3600000), 24);
+  assert.equal(B.machineStored(s, t0 + 100 * 3600000), 24 * 12);
+  assert.equal(B.machineStored(s, t0 - 3600000), 0);
+  assert.equal(B.placeDecor(s, 0, 'statue'), null);
+  assert.ok(B.placeDecor(s, 99, 'statue'));
+  assert.equal(B.labReady(s), false);
+});

@@ -1,6 +1,6 @@
 // Panel: training centre — four stations, three intensities, two training places, training items.
 // The creature being set up (or the first one training) works out on the lab pedestal in 3D.
-import { STATIONS, MODES, MAX_POINTS, TRAINING_SLOTS, canTrain, startTraining, collectTraining, useTrainingItem, progress, isDone, inTraining, trainingBonus } from '../progression/TrainingSystem.js';
+import { STATIONS, MODES, MAX_POINTS, trainingSlots, canTrain, startTraining, collectTraining, useTrainingItem, progress, isDone, inTraining, trainingBonus } from '../progression/TrainingSystem.js';
 import { displayName, computeStats } from '../creatures/Creature.js';
 import { Inventory } from '../inventory/Inventory.js';
 import { ITEMS } from '../inventory/FoodDatabase.js';
@@ -45,7 +45,7 @@ export class TrainingUI {
     root.innerHTML = `
       <h2>🏋️ Trainingszentrum</h2>
       <p class="small muted">Training läuft in Echtzeit, auch wenn du spielst. Eine Kreatur im Training kann nicht kämpfen oder fusioniert werden, bis du sie abholst. Max. ${MAX_POINTS} Punkte pro Wert.</p>
-      <h3>Trainingsplätze (${running.length}/${TRAINING_SLOTS})</h3>
+      <h3>Trainingsplätze (${running.length}/${trainingSlots(save)})</h3>
       ${running.length ? running.map((t, i) => {
         const tc = save.creatures.find((x) => x.uid === t.uid);
         const done = isDone(t);

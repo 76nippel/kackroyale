@@ -17,6 +17,7 @@ export function specialKeysFor(creature) {
 import { disposeObject } from '../render/ps1.js';
 import { creatureElements } from '../creatures/ElementSystem.js';
 import { skillMods, ACTIVE_CD } from '../creatures/SkillTree.js';
+import { creatureStars } from '../progression/MasterySystem.js';
 
 const GRAVITY = 26;
 
@@ -49,7 +50,9 @@ export class Player {
     this.mods.armor *= 1 - sk.armor;
     this.maxHp = Math.round(stats.hp * up.hp * (1 + sk.hp));
     this.hp = this.maxHp;
-    this.baseAtk = stats.atk * up.atk * (1 + sk.atk);
+    // creature mastery: +2 % attack per star (kills with this creature)
+    this.stars = creatureStars(creature);
+    this.baseAtk = stats.atk * up.atk * (1 + sk.atk) * (1 + this.stars * 0.02);
     this.atk = this.baseAtk;
     this.speed = stats.spd * (1 + sk.spd);
     this.size = stats.size;
@@ -324,6 +327,8 @@ export class Player {
     m.userData.update(a.time, dt);
     this.shadow.position.set(this.pos.x, 0.03, this.pos.z);
     this.shadow.scale.setScalar(Math.max(0.3, 1 - this.y * 0.1));
+    // 5-star mastery: golden aura
+    if (this.stars >= 5 && Math.random() < dt * 10) a.particles.emit(this.pos.clone().setY(this.y + 0.3), { count: 1, color: ['#ffd23f', '#fff3a0'], speed: 0.8, gravity: -2, life: 0.9, size: 0.14, radius: 0.7 * this.size });
     // mutation particles
     for (const k of this.creature.mutations) {
       if (Math.random() < dt * 6) a.particles.emit(this.pos.clone().setY(this.y + 0.6 * this.size), { count: 1, color: a.mutationColor(k), speed: 0.6, gravity: -1, life: 0.8, size: 0.12, radius: 0.5 * this.size });

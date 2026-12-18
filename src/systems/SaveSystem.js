@@ -48,6 +48,7 @@ export function defaultSave() {
       runs: 0, kills: 0, bossKills: 0, produced: 0, evolutions: 0, itemsCollected: 0, secretsFound: 0, fusions: 0, bestWave: 0, playTime: 0,
       eliteKills: 0, shopBuys: 0, coinsEarned: 0, crystalsEarned: 0, legendaryFusions: 0, questsDone: 0, eventsSeen: 0,
       trainings: 0, eggsHatched: 0, wheelSpins: 0, loginDays: 0, teamSwitches: 0,
+      arenaWins: 0, arenaLosses: 0, damageDealt: 0, raidWins: 0, dungeonClears: 0, secretsDiscovered: 0, skillsLearned: 0, baseCoins: 0,
     },
     shop: { bought: {}, lastFree: -1 },
     fusion: { names: [], history: [] },
@@ -61,6 +62,10 @@ export function defaultSave() {
     team: [], // up to 3 creature uids, [0] = leader (= activeCreature)
     dungeon: { unlocked: ['leicht'], best: {}, clears: {}, runs: 0, deaths: 0, rooms: 0, chests: 0, dailyDone: -1, weeklyDone: -1 },
     raid: { best: {}, wins: {}, attempts: {}, crystalDay: {}, unlocked: {} },
+    secrets: {}, // id -> timestamp
+    mastery: { levels: {}, title: null },
+    prestige: 0,
+    base: { level: 1, buildings: [], decor: [], floor: 'fliesen', floors: ['fliesen'], machineAt: 0, labDay: -1 },
     training: { slots: [] }, // { uid, station, mode, start, end, boost }
     eggs: [], // { id, tier, start, end, slot } – slot null = in storage
     nextEggId: 1,
@@ -85,6 +90,7 @@ function mergeDefaults(def, val) {
 function sanitize(data) {
   const d = mergeDefaults(defaultSave(), data);
   d.activeCreature = typeof data?.activeCreature === 'number' ? data.activeCreature : null;
+  d.mastery.title = typeof data?.mastery?.title === 'string' ? data.mastery.title.slice(0, 40) : null;
   // inventory: only non-negative integer counts
   for (const [k, v] of Object.entries(d.inventory)) {
     if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) delete d.inventory[k];

@@ -1,5 +1,5 @@
 // Panel: hatchery — egg storage, two incubators, buying eggs and hatching them (with the production reveal card).
-import { EGG_TIERS, INCUBATORS, MAX_EGGS, addEgg, incubate, incubating, eggProgress, hatch } from '../progression/EggSystem.js';
+import { EGG_TIERS, incubatorCount, MAX_EGGS, addEgg, incubate, incubating, eggProgress, hatch } from '../progression/EggSystem.js';
 import { esc } from './dom.js';
 
 const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min` : `${s} s`; };
@@ -21,8 +21,8 @@ export class HatcheryUI {
     root.innerHTML = `
       <h2>🥚 Brutstation</h2>
       <p class="small muted">Eier gibt es als Login-Belohnung, im Glücksrad und hier zu kaufen. Geheime Kreaturen schlüpfen nie aus Eiern.</p>
-      <h3>Brutkästen (${inc.length}/${INCUBATORS})</h3>
-      <div class="incubators">${[...Array(INCUBATORS).keys()].map((s) => {
+      <h3>Brutkästen (${inc.length}/${incubatorCount(save)})</h3>
+      <div class="incubators">${[...Array(incubatorCount(save)).keys()].map((s) => {
         const egg = inc.find((e) => e.slot === s);
         if (!egg) return '<div class="incubator empty">leer</div>';
         const T = EGG_TIERS[egg.tier];

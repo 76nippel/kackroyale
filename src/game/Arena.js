@@ -83,6 +83,52 @@ export class Arena {
     this.wasLocked = false;
     this.audio.music(this.biome.music);
     this.mode?.init(this);
+    // rare NPC: Opa Ratte shows up in some normal runs from wave 2 and asks for help
+    this.opa = !mode && !this.save.secrets.opa && Math.random() < 0.12 ? { pending: true } : null;
+  }
+
+  spawnOpa() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), mat('#8a8a7a'));
+    body.scale.set(1, 1.2, 0.9);
+    body.position.y = 0.7;
+    g.add(body);
+    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.6, 6), mat('#3a2a5a'));
+    hat.position.y = 1.65;
+    g.add(hat);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 4), mat('#7a5a2a'));
+    stick.position.set(0.55, 0.7, 0.2);
+    g.add(stick);
+    const mark = emojiSprite('❓', 0.7);
+    mark.position.y = 2.4;
+    g.add(mark);
+    g.position.copy(this.randomFreePos(8));
+    this.scene.add(g);
+    Object.assign(this.opa, { pending: false, group: g, mark });
+    this.hud.banner('👴 Ein alter Kauz sitzt hier…', 'Geh zu ihm hin.');
+  }
+
+  updateOpa() {
+    const o = this.opa;
+    if (!o || o.pending || o.done) return;
+    o.group.rotation.y = Math.atan2(this.player.pos.x - o.group.position.x, this.player.pos.z - o.group.position.z);
+    if (!o.goal && this.player.pos.distanceTo(o.group.position) < 2.6) {
+      o.goal = this.run.kills + 25;
+      this.audio.play('discover');
+      this.hud.banner('👴 OPA RATTE', '„Jungchen! Besieg 25 Viecher für mich, die nerven beim Mittagsschlaf.“');
+    }
+    if (o.goal) this.hud.hint(`👴 Opa Rattes Wunsch: ${Math.max(0, o.goal - this.run.kills)} Gegner übrig`);
+    if (o.goal && this.run.kills >= o.goal) {
+      o.done = true;
+      this.hud.hint(null);
+      this.audio.play('secret');
+      this.hud.banner('👴 OPA RATTE', '„Danke dir! Am Ende der Runde bekommst du was Feines.“');
+      o.group.remove(o.mark);
+      const heart = emojiSprite('❤️', 0.7);
+      heart.position.y = 2.4;
+      o.group.add(heart);
+      this.particles.emit(o.group.position.clone().setY(1.5), { count: 40, color: ['#ff6a9a', '#ffd23f'], speed: 4, up: 1, life: 1, size: 0.2 });
+    }
   }
 
   get aliveCount() {
@@ -582,6 +628,7 @@ export class Arena {
   // ---------- waves ----------
   startWave() {
     if (this.mode) { this.mode.startWave(this); return; }
+    if (this.opa?.pending && this.run.wave >= 1) this.spawnOpa();
     const r = this.run;
     r.wave++;
     const w = r.wave;
@@ -814,6 +861,7 @@ export class Arena {
     this.env.update(dt);
     this.events.update(dt);
     this.mode?.update?.(this, dt);
+    this.updateOpa();
     const pool = !this.player.dead && this.player.y < 0.2 ? this.poolAt(this.player.pos) : null;
     if (pool) this.hazards.hurtTick(this.player, (pool.kind === 'poison' ? 6 : 12) * dt);
 
@@ -882,6 +930,8 @@ export class Arena {
       creatureUid: this.creature.uid,
       teamUids: this.team.filter((m) => m.used).map((m) => m.c.uid),
       mode: this.mode?.result(this, reason) || null,
+      damage: Math.round(r.damage || 0),
+      opaDone: !!this.opa?.done,
     };
     // the game picks this up after the frame, so nothing is disposed mid-update
     this.result = result;
