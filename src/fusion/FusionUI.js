@@ -1,5 +1,6 @@
 // Panel: FUSION LABOR — pick two creatures, boost the odds, see every possible outcome, fuse.
-import { getSpecies } from '../creatures/CreatureDatabase.js';
+import { getSpecies, rarityTier } from '../creatures/CreatureDatabase.js';
+import { valuableReason } from '../progression/TeamSystem.js';
 import { computeStats, displayName, TRAITS } from '../creatures/Creature.js';
 import { MUTATIONS } from '../creatures/MutationSystem.js';
 import { isDiscovered } from '../creatures/Kackdex.js';
@@ -152,7 +153,10 @@ export class FusionUI {
     if (act === 'cr+') { this.crystals = Math.min(this.crystals + 1, save.crystals, FUSION_RULES.maxCrystals); this.lui.refresh(); return; }
     if (act === 'cr-') { this.crystals = Math.max(0, this.crystals - 1); this.lui.refresh(); return; }
     if (act !== 'fuse' || !plan?.ok) return;
-    this.lui.ui.confirm(`<b>${esc(displayName(plan.a))}</b> und <b>${esc(displayName(plan.b))}</b> werden verschmolzen und verschwinden. Kosten: ${CURRENCY.icon} ${plan.cost}${plan.chances.crystals ? ` + ${CRYSTALS.icon} ${plan.chances.crystals}` : ''}.`, 'FUSION STARTEN', () => this.start(plan));
+    const text = `<b>${esc(displayName(plan.a))}</b> und <b>${esc(displayName(plan.b))}</b> werden verschmolzen und verschwinden. Kosten: ${CURRENCY.icon} ${plan.cost}${plan.chances.crystals ? ` + ${CRYSTALS.icon} ${plan.chances.crystals}` : ''}.`;
+    const why = [plan.a, plan.b].map((c) => [c, valuableReason(save, c, rarityTier)]).filter(([, w]) => w);
+    if (why.length) this.lui.ui.confirmTyped(`${text}<br><b class="bad">Wertvoll: ${why.map(([c, w]) => `${esc(displayName(c))} (${esc(w)})`).join(', ')}.</b>`, 'FUSION', 'FUSION STARTEN', () => this.start(plan));
+    else this.lui.ui.confirm(text, 'FUSION STARTEN', () => this.start(plan));
   }
 
   async start(plan) {

@@ -44,7 +44,7 @@ export function recordRaid(save, { boss, diff, won, time, day }) {
   return { reward, lines, first };
 }
 
-const MUTAGEN_BY_BOSS = {
+export const MUTAGEN_BY_BOSS = {
   kloschuessel: 'mutagen_schleim', kloakenkoenig: 'mutagen_schleim', desinfektor: 'mutagen_eis', salmonellen_satan: 'mutagen_giftig',
   lava_darmzerstoerer: 'mutagen_feuer', urkacker: 'mutagen_radioaktiv', puempel: 'mutagen_elektrisch', haemorrhoiden_colossus: 'mutagen_daemonisch', abortgott: 'mutagen_kosmisch',
 };

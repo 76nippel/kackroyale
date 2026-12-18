@@ -79,6 +79,14 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 - **Prestige** ab Spielerlevel 30: nur nach Eintippen von „PRESTIGE“. Setzt ausschließlich das Spielerlevel zurück und gibt dauerhaft +5 % Kackcoins und XP. Kreaturen, Inventar, Währung, Kackdex und Erfolge bleiben
 - **Profil** (Tab „Profil“): Arena-Siege und Niederlagen, Bosskämpfe, Produktion, Kackdex, Fusionen, Mutationen, seltenste Kreatur, höchster Level, verursachter Schaden, beste Arena-Kreatur, Dungeon-Rekorde, Erfolge, Meisterschaften, Geheimnisse
 
+## Gameplay-Erweiterung (Phase 4)
+- **Inventar**: Suche, Filter nach Kategorie, Seltenheit und Element, Sortierung nach Seltenheit, Typ, Element, Name, Menge, Wert. Favoriten (immer oben) und Sperren (gesperrte Gegenstände sind unverkäuflich). Mehrfachauswahl: zusammen verkaufen (mit Bestätigung), an die aktive Kreatur verfüttern oder in die Futterplätze legen. Lagerübersicht und „Herkunft“ für jeden Gegenstand.
+- **Kollektion**: Suche und Sortierung nach Level, Seltenheit, Element, Art. Wertvolle Kreaturen (episch und höher, ab Level 20, im Team, mehrfach fusioniert, viele Fähigkeiten) lassen sich nur nach Eintippen von „SPÜLEN“ bzw. „FUSION“ spülen oder fusionieren.
+- **Aufgaben**: neue Tages- und Wochenaufgaben (Training, Eier, Dungeon, Raid, Mutationen, Arena-Siege), Set-Bonus für komplette Sets, alle 14 Tage ein Event mit eigenem Set-Bonus, 3 Questreihen mit je 4 Schritten.
+- **Optionen**: Soundeffekte, Musik, Grafikqualität, Schatten (Arena), FPS-Limit, Partikeldichte, PS1-Look, Vollbild, Leistungsmodus, Kamera-Empfindlichkeit und -Abstand, Y-Invertierung, Steuerungsübersicht.
+- **Speichern**: Autosave jede Minute, bei jeder Aktion und beim Verlassen; „Jetzt speichern“; alle 15 Minuten eine Sicherung (die letzten 5), auch manuell; Wiederherstellen; Export als Text oder Datei. Ist der Spielstand beschädigt, lädt das Spiel automatisch die letzte funktionierende Sicherung und sagt Bescheid.
+- **Tutorial**: 10 Schritte, die nur durch echtes Benutzen zählen. Überspringbar, unter Optionen jederzeit neu startbar. Belohnung pro Schritt nur einmal.
+
 ## Struktur
 
 ```

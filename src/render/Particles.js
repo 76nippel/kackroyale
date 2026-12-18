@@ -56,7 +56,8 @@ export class Particles {
 
   // opts: count, color (or array), speed, spread(0..1 upward bias), life, size, gravity, drag, offset
   emit(position, opts = {}) {
-    const n = opts.count ?? 10;
+    // density setting: fractional counts round randomly, so single sparks also thin out
+    const n = opts.exact ? 1 : Math.floor((opts.count ?? 10) * Particles.density + Math.random());
     const colors = Array.isArray(opts.color) ? opts.color : [opts.color ?? '#7a4a21'];
     const speed = opts.speed ?? 3;
     const up = opts.up ?? 0.5;
@@ -91,11 +92,11 @@ export class Particles {
 
   // ring of particles flying outward in the XZ plane
   ring(position, opts = {}) {
-    const n = opts.count ?? 30;
+    const n = Math.round((opts.count ?? 30) * Particles.density);
     const speed = opts.speed ?? 8;
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
-      this.emit(position, { ...opts, count: 1, speed: 0.01, vx: Math.cos(a) * speed, vz: Math.sin(a) * speed, vy: opts.vy ?? 0.5, gravity: opts.gravity ?? 0 });
+      this.emit(position, { ...opts, count: 1, exact: true, speed: 0.01, vx: Math.cos(a) * speed, vz: Math.sin(a) * speed, vy: opts.vy ?? 0.5, gravity: opts.gravity ?? 0 });
     }
   }
 
@@ -122,3 +123,4 @@ export class Particles {
     this.material.dispose();
   }
 }
+Particles.density = 1; // set from the settings (0..1)

@@ -69,8 +69,9 @@ export class Arena {
     this.cam.ceiling = (x, z) => this.env.ceilingAt(x, z) - 0.8;
     this.cam.target.set(0, 0, 8);
     // big (rare) creatures: camera further back so they never fill the screen
-    this.cam.dist = 7.5 + Math.max(0, this.player.size - 1) * 2.6;
+    this.cam.dist = (7.5 + Math.max(0, this.player.size - 1) * 2.6) * (this.save.settings.camDist || 1);
     this.camera = this.cam.camera;
+    this.applyShadows(game.gfx?.shadowSize || 0);
     this.run = { kills: 0, bossKills: 0, items: {}, itemCount: 0, currency: 0, score: 0, xp: 0, wave: 0, secretFound: false, chestOpened: false, startTime: 0, crystals: 0, eliteKills: 0, events: 0, mult: 1, mainBossKilled: false, secretCrystals: 0 };
     this.waveState = 'break';
     this.waveTimer = 3;
@@ -155,6 +156,8 @@ export class Arena {
     const moon = new THREE.DirectionalLight(B.sun, B.sunI);
     moon.position.set(10, 30, 15);
     s.add(moon);
+    s.add(moon.target);
+    this.moon = moon;
     // lamps, vault, pipes and props come from the SewerEnvironment; walls and floor share its textures
     this.kit = new SewerKit(B.sewer);
     const repeatTex = (t, x, y) => { const c = t.clone(); c.repeat.set(x, y); c.needsUpdate = true; return c; };
@@ -815,6 +818,42 @@ export class Arena {
     this.later(2.2, () => this.endRun('death'));
   }
 
+  // shadow quality from the settings (0 = off). The light follows the player, so a small map is enough.
+  applyShadows(size) {
+    const m = this.moon;
+    if (!m) return;
+    m.castShadow = size > 0;
+    if (size > 0) {
+      m.shadow.mapSize.set(size, size);
+      const c = m.shadow.camera;
+      c.left = c.bottom = -22; c.right = c.top = 22; c.near = 1; c.far = 80;
+      c.updateProjectionMatrix();
+      m.shadow.bias = -0.0015;
+      m.shadow.map?.dispose();
+      m.shadow.map = null;
+    }
+    this.shadowSize = size;
+    this.shadowScan = 0;
+  }
+
+  // new meshes (enemies, pickups) get shadow flags; runs once a second, only with shadows on
+  updateShadows(dt) {
+    if (!this.shadowSize) return;
+    const p = this.player.pos;
+    this.moon.position.set(p.x + 10, 30, p.z + 15);
+    this.moon.target.position.set(p.x, 0, p.z);
+    this.shadowScan -= dt;
+    if (this.shadowScan > 0) return;
+    this.shadowScan = 1;
+    this.scene.traverse((o) => {
+      if (o.isMesh && !o.userData.shadowSet) {
+        o.userData.shadowSet = true;
+        o.receiveShadow = true;
+        o.castShadow = !o.material?.transparent;
+      }
+    });
+  }
+
   update(dt) {
     const input = this.input;
     // losing pointer lock (Esc) pauses the game
@@ -833,6 +872,7 @@ export class Arena {
     this.switchCd = Math.max(0, this.switchCd - dt);
     if (this.team.length > 1) ['Digit1', 'Digit2', 'Digit3'].forEach((k, i) => { if (input.pressed(k)) this.switchTo(i); });
     this.player.update(dt, input, this.cam);
+    this.updateShadows(dt);
     this.cam.update(dt, new THREE.Vector3(this.player.pos.x, this.player.y * 0.6 + Math.max(0, this.player.size - 1) * 0.6, this.player.pos.z), input, this.save.settings);
     for (const e of [...this.enemies]) {
       if (!e.dead) {

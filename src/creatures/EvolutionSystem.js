@@ -88,6 +88,7 @@ export function applyMutagen(creature, save, itemId) {
   const res = addMutation(creature, it.grants);
   if (!res.ok) return res;
   inv.remove(itemId, 1);
+  save.stats.mutationsApplied = (save.stats.mutationsApplied || 0) + 1;
   if (!save.kackdex.mutationsSeen.includes(it.grants)) save.kackdex.mutationsSeen.push(it.grants);
   const combo = findCombo(creature.mutations);
   return { ok: true, mutation: it.grants, combo: combo && combo.species !== creature.speciesId ? combo.species : null };

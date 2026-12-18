@@ -91,6 +91,19 @@ export class UI {
     });
   }
 
+  // for irreversible actions on valuable things: the player has to type a word first
+  confirmTyped(text, word, yesLabel, onYes) {
+    this.modal(`<h3>Wirklich sicher?</h3><p>${text}</p><p class="small">Tippe <b>${esc(word)}</b> zur Bestätigung:</p><input type="text" class="wide" data-in autocomplete="off"><p class="small err"></p><div class="row end"><button class="btn" data-m="no">Abbrechen</button><button class="btn danger" data-m="yes">${esc(yesLabel)}</button></div>`, (a, box) => {
+      if (a !== 'yes') return false;
+      if (box.querySelector('[data-in]').value.trim().toUpperCase() !== word.toUpperCase()) {
+        box.querySelector('.err').textContent = 'Falsches Wort – nichts ist passiert.';
+        return true;
+      }
+      onYes();
+      return false;
+    });
+  }
+
   showScreen(name) {
     this.menu.el.classList.toggle('hidden', name !== 'menu');
     this.lobby.el.classList.toggle('hidden', name !== 'lobby');

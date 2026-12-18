@@ -1,7 +1,9 @@
 // Panel: owned creatures — choose active, rename, dress up, release, open in lab.
 import { inTraining } from '../progression/TrainingSystem.js';
 import { creatureStars, nextStar } from '../progression/MasterySystem.js';
-import { getSpecies } from '../creatures/CreatureDatabase.js';
+import { getSpecies, rarityTier, TIER_KEYS } from '../creatures/CreatureDatabase.js';
+import { valuableReason } from '../progression/TeamSystem.js';
+import { creatureElements } from '../creatures/ElementSystem.js';
 import { xpForLevel, displayName, MAX_LEVEL } from '../creatures/Creature.js';
 import { RARITIES } from '../inventory/FoodDatabase.js';
 import { SKINS, ACCESSORIES } from '../creatures/Cosmetics.js';
@@ -17,6 +19,25 @@ export class CollectionUI {
     this.lui = lobbyUI;
     this.game = lobbyUI.game;
     this.preset = 'collection';
+    this.sort = 'level';
+    this.search = '';
+  }
+
+  // sorted + searched creature list; the active creature always stays on top
+  listed() {
+    const save = this.game.save;
+    const q = this.search.trim().toLowerCase();
+    const name = (c) => displayName(c).toLowerCase();
+    const tier = (c) => TIER_KEYS.indexOf(rarityTier(c.speciesId));
+    const sorters = {
+      level: (a, b) => b.level - a.level,
+      rarity: (a, b) => tier(b) - tier(a) || b.level - a.level,
+      element: (a, b) => creatureElements(a)[0].localeCompare(creatureElements(b)[0]) || b.level - a.level,
+      type: (a, b) => getSpecies(a.speciesId).name.localeCompare(getSpecies(b.speciesId).name, 'de') || b.level - a.level,
+      newest: (a, b) => b.born - a.born,
+    };
+    return save.creatures.filter((c) => !q || name(c).includes(q) || getSpecies(c.speciesId).name.toLowerCase().includes(q))
+      .sort((a, b) => (b.uid === save.activeCreature) - (a.uid === save.activeCreature) || (sorters[this.sort] || sorters.level)(a, b));
   }
 
   cosmeticSelects(c) {
@@ -29,9 +50,11 @@ export class CollectionUI {
 
   render(root) {
     const save = this.game.save;
-    const list = [...save.creatures].sort((a, b) => (b.uid === save.activeCreature) - (a.uid === save.activeCreature) || b.level - a.level);
+    const list = this.listed();
     root.innerHTML = `
       <h2>Kollektion <small>${save.creatures.length} Kackwürste</small></h2>
+      ${save.creatures.length ? `<div class="filters"><input type="search" placeholder="Name oder Art suchen…" data-f="search" value="${esc(this.search)}">
+        <select data-f="sort">${[['level', 'Level'], ['rarity', 'Seltenheit'], ['element', 'Element'], ['type', 'Art'], ['newest', 'Neueste']].map(([k, v]) => `<option value="${k}" ${this.sort === k ? 'selected' : ''}>Sortieren: ${v}</option>`).join('')}</select></div>` : ''}
       ${list.length ? '' : '<p class="muted">Noch leer. Füttere deinen Menschen und produziere deine erste Kackwurst!</p><button class="btn go" data-act="feedtab">Zum Füttern</button>'}
       ${list.map((c) => {
         const xpMax = xpForLevel(c.level);
@@ -51,7 +74,17 @@ export class CollectionUI {
         return this.lui.ui.creatureCard(c, extra);
       }).join('')}`;
 
+    const search = root.querySelector('[data-f="search"]');
+    search?.addEventListener('input', () => {
+      this.search = search.value;
+      const pos = search.selectionStart;
+      this.lui.refresh();
+      const s2 = this.lui.side.querySelector('[data-f="search"]');
+      s2.focus();
+      s2.setSelectionRange(pos, pos);
+    });
     root.onchange = (e) => {
+      if (e.target.dataset.f === 'sort') { this.sort = e.target.value; this.lui.refresh(); return; }
       const kind = e.target.dataset.cos;
       const c = kind && save.creatures.find((x) => x.uid === Number(e.target.dataset.uid));
       if (!c) return;
@@ -99,7 +132,11 @@ export class CollectionUI {
       } else if (act === 'release') {
         if (c.locked || inTraining(save, uid)) { this.game.audio.play('deny'); this.lui.ui.toast('Gesperrt oder im Training – kann nicht gespült werden.'); return; }
         const value = releaseValue(c);
-        this.lui.ui.confirm(`${esc(displayName(c))} (Lv ${c.level}) wird runtergespült. Du bekommst ${value} Kackcoins. Der Kackdex-Eintrag bleibt.`, 'Runterspülen', () => {
+        const why = valuableReason(save, c, rarityTier);
+        const text = `${esc(displayName(c))} (Lv ${c.level}) wird runtergespült. Du bekommst ${value} Kackcoins. Der Kackdex-Eintrag bleibt.`;
+        const ask = why ? (t, l, f) => this.lui.ui.confirmTyped(`${t}<br><b class="bad">Wertvolle Kreatur: ${esc(why)}.</b> Das kann nicht rückgängig gemacht werden.`, 'SPÜLEN', l, f) : (t, l, f) => this.lui.ui.confirm(t, l, f);
+        ask(text, 'Runterspülen', () => {
+          if (!save.creatures.includes(c)) return;
           save.creatures = save.creatures.filter((x) => x.uid !== uid);
           save.currency += value;
           if (save.activeCreature === uid) save.activeCreature = save.creatures[0]?.uid ?? null;

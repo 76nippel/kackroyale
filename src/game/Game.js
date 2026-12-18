@@ -22,6 +22,9 @@ import { Input } from './Input.js';
 import { UI } from '../ui/UI.js';
 import { esc } from '../ui/dom.js';
 import { disposeObject } from '../render/ps1.js';
+import { Particles } from '../render/Particles.js';
+import { effectiveGfx } from '../systems/Settings.js';
+import { checkTutorial, startTutorial, tutorialFlag } from '../progression/TutorialSystem.js';
 
 export class Game {
   constructor(root) {
@@ -59,6 +62,9 @@ export class Game {
       if (this.mode === 'arena' && this.arena && !this.arena.paused && !this.arena.over && !this.input.locked) this.input.requestLock();
     });
     window.addEventListener('beforeunload', () => this.persist(true));
+    // autosave: every minute and whenever the tab is hidden (mobile browsers may kill hidden tabs)
+    this.autosave = setInterval(() => this.persist(true), 60000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.persist(true); });
     this.applySettings();
     this.resize();
   }
@@ -70,6 +76,12 @@ export class Game {
   start() {
     this.goMenu();
     this.renderer.setAnimationLoop((t) => this.frame(t));
+    if (this.saveSystem.recovered) this.ui.toast(`⚠ Der Spielstand war beschädigt. Geladen wurde: <b>${esc(this.saveSystem.recovered)}</b>.`, 'bad');
+  }
+
+  // the tutorial watches real actions; tab visits and inventory clicks arrive here
+  tutorialFlag(flag) {
+    if (tutorialFlag(this.save, flag)) this.persistSoon();
   }
 
   // ---------- persistence ----------
@@ -83,6 +95,9 @@ export class Game {
     if (!silent) for (const m of masteries) {
       this.ui.toast(`${TRACKS[m.track].icon} <b>${esc(TRACKS[m.track].name)} Stufe ${m.level}!</b>${m.title ? `<br><small>Neuer Titel: ${esc(m.title)}</small>` : ''}<br><small>🎁 ${esc(m.text)}</small>`, 'ach');
       this.audio.play('levelup');
+    }
+    for (const t of checkTutorial(this.save)) {
+      this.ui.toast(t.final ? `🎓 <b>Tutorial abgeschlossen!</b>${t.text ? `<br><small>🎁 ${esc(t.text)}</small>` : ''}` : `🎓 Tutorial: <b>${esc(t.step.title)}</b> erledigt${t.text ? ` · ${esc(t.text)}` : ''}`, 'good');
     }
     if (masteries.length) unlocked.push(...masteries.map((m) => ({ name: `${TRACKS[m.track].name} Stufe ${m.level}`, desc: m.title ? `Titel: ${m.title}` : '', rewardText: m.text })));
     this.saveSystem.save(this.save);
@@ -135,9 +150,14 @@ export class Game {
 
   applySettings() {
     const st = this.save.settings;
-    this.renderer.setPixelRatio(st.pixel ? 0.5 : Math.min(window.devicePixelRatio || 1, 2));
+    const g = (this.gfx = effectiveGfx(st, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(g.pixelRatio);
     this.renderer.domElement.classList.toggle('pixel', st.pixel);
     this.renderer.setSize(this.width, this.height);
+    Particles.density = g.particles;
+    this.renderer.shadowMap.enabled = g.shadowSize > 0;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.arena?.applyShadows(g.shadowSize);
     this.audio.applyVolume();
   }
 
@@ -171,6 +191,7 @@ export class Game {
     if (refreshQuests(this.save)) this.persist(true);
     this.ui.lobby.open(tab || this.ui.lobby.tab);
     this.audio.music('lobby');
+    if (!this.save.tutorial.started) { startTutorial(this.save); this.persist(true); }
     if (!this.save.tutorialSeen) {
       this.save.tutorialSeen = true;
       this.persist();
@@ -316,6 +337,10 @@ export class Game {
 
   // ---------- loop ----------
   frame(timestamp) {
+    // FPS limit: skip frames that come too early (small slack so 60 Hz screens still get 60)
+    const lim = this.gfx?.fpsLimit;
+    if (lim && timestamp - (this.lastFrame || 0) < 1000 / lim - 2) return;
+    this.lastFrame = timestamp;
     this.timer.update(timestamp);
     const dt = Math.min(0.05, this.timer.getDelta());
     if (this.mode === 'arena' && this.arena) {

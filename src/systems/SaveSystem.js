@@ -4,6 +4,9 @@ import { BIOME_ORDER } from '../arena/ArenaBiomeDatabase.js';
 export const SAVE_VERSION = 3;
 export const SAVE_KEY = 'kackroyale_save';
 export const BACKUP_KEY = 'kackroyale_save_backup';
+export const SNAP_KEY = 'kackroyale_snapshots';
+export const SNAP_MAX = 5;
+export const SNAP_EVERY = 15 * 60 * 1000; // automatic snapshot at most every 15 minutes
 
 export const DEFAULT_HUMAN = {
   name: 'Horst',
@@ -48,17 +51,19 @@ export function defaultSave() {
       runs: 0, kills: 0, bossKills: 0, produced: 0, evolutions: 0, itemsCollected: 0, secretsFound: 0, fusions: 0, bestWave: 0, playTime: 0,
       eliteKills: 0, shopBuys: 0, coinsEarned: 0, crystalsEarned: 0, legendaryFusions: 0, questsDone: 0, eventsSeen: 0,
       trainings: 0, eggsHatched: 0, wheelSpins: 0, loginDays: 0, teamSwitches: 0,
-      arenaWins: 0, arenaLosses: 0, damageDealt: 0, raidWins: 0, dungeonClears: 0, secretsDiscovered: 0, skillsLearned: 0, baseCoins: 0,
+      arenaWins: 0, arenaLosses: 0, damageDealt: 0, raidWins: 0, dungeonClears: 0, secretsDiscovered: 0, skillsLearned: 0, baseCoins: 0, mutationsApplied: 0,
     },
     shop: { bought: {}, lastFree: -1 },
     fusion: { names: [], history: [] },
-    quests: { day: -1, week: -1, daily: [], weekly: [] },
+    quests: { day: -1, week: -1, daily: [], weekly: [], dailyBonus: -1, weeklyBonus: -1, event: { id: -1, list: [], bonus: false }, chains: {} },
     arena: { selected: 'kloake', unlocked: ['kloake'], completed: {}, best: {}, bossKills: {}, waveBest: {} },
     cosmetics: { skins: [], accessories: [] },
     boosters: { coins: 0, xp: 0, luck: 0, elite: 0 },
-    settings: { volume: 0.7, music: 0.45, pixel: true, sensitivity: 1, invertY: false },
+    settings: { volume: 0.7, music: 0.45, pixel: true, sensitivity: 1, invertY: false, quality: 'mittel', particles: 1, shadows: 'aus', fpsLimit: 0, camDist: 1, perfMode: false },
     nextUid: 1,
     tutorialSeen: false,
+    tutorial: { active: false, skipped: false, started: false, base: {}, flags: {}, done: {}, rewarded: {} },
+    itemMeta: { fav: {}, lock: {} },
     team: [], // up to 3 creature uids, [0] = leader (= activeCreature)
     dungeon: { unlocked: ['leicht'], best: {}, clears: {}, runs: 0, deaths: 0, rooms: 0, chests: 0, dailyDone: -1, weeklyDone: -1 },
     raid: { best: {}, wins: {}, attempts: {}, crystalDay: {}, unlocked: {} },
@@ -217,13 +222,21 @@ export class SaveSystem {
     this.lastError = storage.memoryOnly ? 'Browser-Speicher nicht verfügbar: Fortschritt geht beim Schließen verloren.' : null;
   }
 
+  // main save → backup (previous save) → newest working snapshot. recovered tells the game to warn the player.
   load() {
-    for (const key of [SAVE_KEY, BACKUP_KEY]) {
+    this.recovered = null;
+    const sources = [[SAVE_KEY, () => this.storage?.getItem(SAVE_KEY)], [BACKUP_KEY, () => this.storage?.getItem(BACKUP_KEY)],
+      ...this.readSnaps().reverse().map((x) => [`Sicherung ${new Date(x.at).toLocaleString('de-DE')}`, () => x.raw])];
+    let failed = false;
+    for (const [key, get] of sources) {
       try {
-        const raw = this.storage?.getItem(key);
+        const raw = get();
         if (!raw) continue;
-        return deserialize(raw);
+        const d = deserialize(raw);
+        if (failed) this.recovered = key === BACKUP_KEY ? 'letzte Sicherung' : key;
+        return d;
       } catch (err) {
+        failed = true;
         this.lastError = `${key}: ${err.message}`;
         console.warn('[Save] konnte nicht laden', key, err);
       }
@@ -231,11 +244,56 @@ export class SaveSystem {
     return defaultSave();
   }
 
-  save(data) {
+  readSnaps() {
+    try {
+      const list = JSON.parse(this.storage?.getItem(SNAP_KEY) || '[]');
+      return Array.isArray(list) ? list.filter((x) => x && typeof x.raw === 'string' && typeof x.at === 'number') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  // list for the UI: { at, label, ok, level, creatures }
+  snapshots() {
+    return this.readSnaps().map((x) => {
+      try {
+        const d = deserialize(x.raw);
+        return { at: x.at, label: x.label, ok: true, level: d.player.level, creatures: d.creatures.length };
+      } catch {
+        return { at: x.at, label: x.label, ok: false };
+      }
+    });
+  }
+
+  snapshot(data, label = 'Manuell', now = Date.now()) {
+    const list = [...this.readSnaps(), { at: now, label, raw: serialize(data) }];
+    // oldest go first; if the storage is full, drop more until it fits
+    while (list.length) {
+      try {
+        this.storage.setItem(SNAP_KEY, JSON.stringify(list.slice(-SNAP_MAX)));
+        this.lastSnapAt = now;
+        return true;
+      } catch {
+        list.shift();
+      }
+    }
+    return false;
+  }
+
+  restoreSnapshot(at) {
+    const x = this.readSnaps().find((s) => s.at === at);
+    if (!x) throw new Error('Sicherung nicht gefunden');
+    return deserialize(x.raw);
+  }
+
+  save(data, now = Date.now()) {
     try {
       const prev = this.storage.getItem(SAVE_KEY);
       if (prev) this.storage.setItem(BACKUP_KEY, prev);
       this.storage.setItem(SAVE_KEY, serialize(data));
+      this.lastSaved = now;
+      this.lastSnapAt ??= this.readSnaps().at(-1)?.at ?? 0; // cached: parsing all snapshots on every save is slow
+      if (now - this.lastSnapAt >= SNAP_EVERY) this.snapshot(data, 'Automatisch', now);
       return true;
     } catch (err) {
       this.lastError = err.message;
@@ -244,6 +302,7 @@ export class SaveSystem {
     }
   }
 
+  // snapshots stay on purpose: "Alles löschen" can be undone from the backup list
   reset() {
     this.storage.removeItem(SAVE_KEY);
     this.storage.removeItem(BACKUP_KEY);

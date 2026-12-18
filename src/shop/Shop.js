@@ -139,6 +139,7 @@ export function sell(save, itemId, n = 1) {
   const it = ITEMS[itemId];
   if (!it || !it.sellable) return { ok: false, reason: 'Nicht verkaufbar.' };
   const inv = new Inventory(save);
+  if (inv.isLocked(itemId)) return { ok: false, reason: `${it.name} ist gesperrt. Entsperre es zuerst im Inventar.` };
   if (!inv.remove(itemId, n)) return { ok: false, reason: 'Nicht genug im Inventar.' };
   const coins = sellPrice(itemId) * n;
   save.currency += coins;

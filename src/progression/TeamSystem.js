@@ -31,3 +31,16 @@ export function removeFromTeam(save, uid) {
   save.activeCreature = save.team[0] ?? save.activeCreature;
   return teamOf(save);
 }
+
+// Why a creature counts as valuable (empty = not valuable). Valuable creatures need a typed confirmation
+// before they can be flushed or fused, so they are never lost by a misclick.
+const VALUABLE_TIERS = ['epic', 'legendary', 'mythical', 'divine', 'secret'];
+export function valuableReason(save, c, tierOf) {
+  const r = [];
+  if (VALUABLE_TIERS.includes(tierOf(c.speciesId))) r.push('hohe Seltenheit');
+  if (c.level >= 20) r.push(`Level ${c.level}`);
+  if ((save.team || []).includes(c.uid)) r.push('im Arena-Team');
+  if (c.fusionCount >= 2) r.push(`${c.fusionCount}× fusioniert`);
+  if (c.skills?.length >= 3) r.push(`${c.skills.length} Fähigkeiten gelernt`);
+  return r.join(', ');
+}

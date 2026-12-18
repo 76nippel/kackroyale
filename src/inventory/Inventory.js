@@ -42,15 +42,41 @@ export class Inventory {
   totalCount() {
     return Object.values(this.data).reduce((a, b) => a + b, 0);
   }
-  // list owned entries with optional filter/sort
-  list({ category = 'all', rarity = 'all', search = '', sort = 'rarity' } = {}) {
+  // favourites and locks: save.itemMeta = { fav: { id: true }, lock: { id: true } }
+  isFav(id) {
+    return !!this.save.itemMeta?.fav?.[id];
+  }
+  isLocked(id) {
+    return !!this.save.itemMeta?.lock?.[id];
+  }
+  toggleMeta(kind, id) {
+    const m = (this.save.itemMeta ||= { fav: {}, lock: {} });
+    const set = (m[kind] ||= {});
+    if (set[id]) delete set[id]; else set[id] = true;
+    return !!set[id];
+  }
+  // storage overview: kinds owned, total pieces, how many stacks are full
+  capacity() {
+    const rows = Object.entries(this.data).filter(([id, n]) => ITEMS[id] && n > 0);
+    return {
+      kinds: rows.length,
+      kindsMax: Object.keys(ITEMS).length,
+      total: rows.reduce((a, [, n]) => a + n, 0),
+      max: rows.reduce((a, [id]) => a + ITEMS[id].stack, 0),
+      full: rows.filter(([id, n]) => n >= ITEMS[id].stack).map(([id]) => id),
+    };
+  }
+  // list owned entries with optional filter/sort. Favourites always come first.
+  list({ category = 'all', rarity = 'all', element = 'all', search = '', sort = 'rarity' } = {}) {
     const q = search.trim().toLowerCase();
+    const mainEl = (it) => Object.entries(it.element).sort((a, b) => b[1] - a[1])[0]?.[0] || '~';
     const rows = Object.entries(this.data)
       .filter(([id, n]) => ITEMS[id] && n > 0)
-      .map(([id, n]) => ({ item: ITEMS[id], count: n }))
-      .filter((r) => (category === 'all' || r.item.category === category)
+      .map(([id, n]) => ({ item: ITEMS[id], count: n, fav: this.isFav(id), locked: this.isLocked(id) }))
+      .filter((r) => (category === 'all' || r.item.category === category || (category === 'fav' && r.fav) || (category === 'locked' && r.locked))
         && (rarity === 'all' || r.item.rarity === rarity)
-        && (!q || r.item.name.toLowerCase().includes(q)));
+        && (element === 'all' || r.item.element[element] > 0)
+        && (!q || r.item.name.toLowerCase().includes(q) || r.item.description.toLowerCase().includes(q)));
     const byRarity = (a, b) => RARITIES[b.item.rarity].order - RARITIES[a.item.rarity].order;
     const byName = (a, b) => a.item.name.localeCompare(b.item.name, 'de');
     const sorters = {
@@ -58,7 +84,10 @@ export class Inventory {
       name: byName,
       count: (a, b) => b.count - a.count || byName(a, b),
       value: (a, b) => b.item.value - a.item.value || byName(a, b),
+      element: (a, b) => mainEl(a.item).localeCompare(mainEl(b.item)) || byRarity(a, b) || byName(a, b),
+      type: (a, b) => a.item.category.localeCompare(b.item.category) || byRarity(a, b) || byName(a, b),
     };
-    return rows.sort(sorters[sort] || sorters.rarity);
+    const sorter = sorters[sort] || sorters.rarity;
+    return rows.sort((a, b) => b.fav - a.fav || sorter(a, b));
   }
 }

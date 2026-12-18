@@ -31,6 +31,7 @@ import { machineStored, labReady } from '../progression/BaseSystem.js';
 import { DungeonUI, RaidUI } from './ModesUI.js';
 import { pointsFree } from '../creatures/SkillTree.js';
 import { dailyChallenge } from '../progression/DungeonSystem.js';
+import { currentStep, skipTutorial, TUTORIAL_STEPS } from '../progression/TutorialSystem.js';
 import { creatureElements, teamSynergies, advantageVs, BIOME_ELEMENT, elIcon, elName } from '../creatures/ElementSystem.js';
 
 // [id, label, icon, area style]
@@ -78,6 +79,7 @@ export class LobbyUI {
           <button class="btn small" data-l="menu">Menü</button>
         </div>
         <nav class="tabs">${TABS.map(([id, label, icon]) => `<button class="tab" data-tab="${id}"><span>${icon}</span>${label}<i class="badge hidden" data-badge="${id}"></i></button>`).join('')}</nav>
+        <div class="tutbox hidden" data-l="tut"></div>
         <section class="panel side"></section>
       </div>`);
     ui.root.appendChild(this.el);
@@ -120,6 +122,19 @@ export class LobbyUI {
         this.pickArena(uid);
       }
       if (l === 'menu') { this.game.audio.play('click'); this.game.goMenu(); }
+      const tut = e.target.closest('[data-tut]')?.dataset.tut;
+      if (tut === 'skip') {
+        this.ui.confirm('Tutorial überspringen? Du kannst es jederzeit unter Optionen neu starten.', 'Überspringen', () => {
+          skipTutorial(this.game.save);
+          this.game.persist();
+          this.refreshTop();
+        });
+      } else if (tut === 'go') {
+        const st = currentStep(this.game.save);
+        this.game.audio.play('click');
+        if (st?.tab) this.open(st.tab);
+        else if (st?.id === 'arena') this.el.querySelector('[data-l="arena"]').click();
+      }
     });
   }
 
@@ -175,6 +190,7 @@ export class LobbyUI {
     }
     if (tab !== 'fusion') this.game.lobby.clearFusionModel();
     panel.onOpen?.();
+    this.game.tutorialFlag(`tab_${tab}`);
     this.refresh();
   }
 
@@ -202,6 +218,11 @@ export class LobbyUI {
       dungeon: s.dungeon.dailyDone !== dailyChallenge(now).key && s.dungeon.unlocked.includes('normal') ? '!' : 0,
       belohnungen: (loginState(s, now).ready ? 1 : 0) + wheelState(s, now).free,
     };
+    const st = currentStep(s);
+    const tb = q('tut');
+    tb.classList.toggle('hidden', !st);
+    if (st) tb.innerHTML = `<b>🎓 Tutorial ${TUTORIAL_STEPS.indexOf(st) + 1}/${TUTORIAL_STEPS.length}: ${esc(st.title)}</b> <span>${esc(st.text)}</span>
+      <button class="btn small go" data-tut="go">Hingehen</button><button class="btn small" data-tut="skip">Überspringen</button>`;
     for (const b of this.el.querySelectorAll('[data-badge]')) {
       const n = badges[b.dataset.badge];
       b.classList.toggle('hidden', !n);
