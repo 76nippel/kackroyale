@@ -22,6 +22,7 @@ const PRESETS = {
   overview: { target: new THREE.Vector3(1.5, 1.2, -1), dist: 12, yaw: 0.2, pitch: 0.32 },
   lab: { target: new THREE.Vector3(11.9, 1.2, -1), dist: 6.6, yaw: 0.0, pitch: 0.16 },
   collection: { target: new THREE.Vector3(1.4, 0.9, 0.5), dist: 5.5, yaw: 0.35, pitch: 0.18 },
+  dex: { target: new THREE.Vector3(9.55, 1.1, -1), dist: 5.4, yaw: 0.0, pitch: 0.14 }, // Kackdex: lab pedestal left of the panel
   menu: { target: new THREE.Vector3(1, 1.3, -1), dist: 9, yaw: 0.6, pitch: 0.2 },
   shop: { target: new THREE.Vector3(3.6, 1.6, -6.2), dist: 5.2, yaw: -0.1, pitch: 0.1 },
   fusion: { target: new THREE.Vector3(11.6, 1.5, -1), dist: 7.4, yaw: 0.0, pitch: 0.2 },

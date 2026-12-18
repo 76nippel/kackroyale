@@ -219,3 +219,20 @@ test('old saves: completed biome unlocks the next one in the new order', () => {
   assert.ok(s.arena.unlocked.includes('gift'));
   assert.ok(s.arena.unlocked.includes('lava'));
 });
+
+test('kackdex filter/sort works on the real save.creatures', async () => {
+  const { dexList, isDivine } = await import('../src/ui/KackdexUI.js');
+  const s = defaultSave();
+  const a = createCreature(1, 'mini_kack', { mutations: ['feuer'] }); a.level = 5;
+  const b = createCreature(2, 'lava_kack'); b.level = 20;
+  s.creatures.push(a, b);
+  s.kackdex.discovered.mini_kack = { count: 1, bestLevel: 5 };
+  s.kackdex.discovered.lava_kack = { count: 1, bestLevel: 20 };
+  const byLevel = dexList(SPECIES_LIST, s, { sort: 'level' });
+  assert.equal(byLevel[0].id, 'lava_kack');
+  assert.equal(byLevel[1].id, 'mini_kack');
+  assert.deepEqual(dexList(SPECIES_LIST, s, { mutation: 'feuer' }).map((x) => x.id), ['mini_kack']);
+  assert.ok(dexList(SPECIES_LIST, s, { search: 'lava' }).every((x) => s.kackdex.discovered[x.id]));
+  assert.ok(dexList(SPECIES_LIST, s, { rarity: 'divine' }).every(isDivine));
+  assert.ok(dexList(SPECIES_LIST, s, { rarity: 'secret' }).length > 0);
+});

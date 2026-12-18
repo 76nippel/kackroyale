@@ -51,6 +51,15 @@ export class SewerEnvironment {
     return SPRING + this.vault * Math.sqrt(1 - k * k);
   }
 
+  // a free floor spot outside the spawn lane (player starts at 0,8; camera sits behind it)
+  floorSpot() {
+    for (let i = 0; i < 20; i++) {
+      const p = this.a.randomFreePos(0);
+      if (Math.abs(p.x) > 4 || p.z < 5) return p;
+    }
+    return this.a.randomFreePos(0);
+  }
+
   add(o, dynamic = false) {
     (dynamic ? this.dynamic : this.static).add(o);
     return o;
@@ -313,7 +322,7 @@ export class SewerEnvironment {
     }
     for (const [x, z] of [[-30, -30], [30, 30], [-30, 12], [30, -6], [-14, 30], [14, -30]]) this.add(k.rubble(x, z, 6));
     for (let i = 0; i < 14; i++) {
-      const p = this.a.randomFreePos(0);
+      const p = this.floorSpot();
       const t = k.trash(i);
       t.position.set(p.x, 0.12, p.z);
       t.rotation.set(Math.PI / 2, rnd(0, 6), 0);
@@ -389,7 +398,7 @@ export class SewerEnvironment {
 
   prop_trash() {
     for (let i = 0; i < 12; i++) {
-      const p = this.a.randomFreePos(0);
+      const p = this.floorSpot();
       const t = this.kit.trash(i + 1);
       t.position.set(p.x, 0.12, p.z);
       t.rotation.set(Math.PI / 2, rnd(0, 6), 0);

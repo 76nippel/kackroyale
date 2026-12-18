@@ -392,3 +392,26 @@ select.mini { font-size: 11px; padding: 3px 4px; max-width: 130px; }
 .lvlup + .lvlup { margin-top: 4px; }
 .fusion-result > .stat { align-self: stretch; }
 .sp-icon.dual { font-size: 20px; letter-spacing: -4px; }
+
+/* Kackdex: arena creature pick */
+.dex-filters { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.dex-filters .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.dex-filters .chip { padding: 3px 8px; border-radius: 12px; border: 2px solid var(--rar); background: #1c1309; color: var(--text); font: 11px var(--body); cursor: pointer; }
+.dex-filters .chip.on { background: var(--rar); color: #120a02; font-weight: bold; }
+.dex-filters .row { display: flex; flex-wrap: wrap; gap: 4px; }
+.dex-filters input[type="search"] { flex: 1 1 140px; }
+.dex-entry { position: relative; }
+.dex-entry.owned { box-shadow: inset 0 -3px 0 var(--rar); }
+.dex-entry em { position: absolute; top: 3px; left: 5px; font-size: 10px; color: var(--muted); font-style: normal; }
+.dex-entry.active { border-color: #ffd23f; box-shadow: 0 0 0 2px #ffd23f, 0 0 14px #ffd23f99; animation: activeGlow 1.6s ease-in-out infinite; }
+.dex-entry .act-star { position: absolute; top: 2px; right: 5px; color: #ffd23f; font-style: normal; font-size: 15px; text-shadow: 0 0 6px #ffb000; }
+@keyframes activeGlow { 50% { box-shadow: 0 0 0 2px #ffd23f, 0 0 24px #ffd23fcc; } }
+.detail.arena-pick { position: relative; }
+.detail.arena-pick.is-active { border: 3px solid #ffd23f; box-shadow: 0 0 18px #ffd23f66; animation: activeGlow 1.6s ease-in-out infinite; }
+.active-badge { position: absolute; top: -12px; right: 10px; background: #ffd23f; color: #241400; font-weight: bold; font-size: 11px; padding: 2px 8px; border-radius: 10px; }
+.tag.active.big { font-size: 13px; padding: 6px 10px; background: #ffd23f; color: #241400; }
+.tag.divine { background: linear-gradient(90deg, #fff3a0, #ffd23f); color: #3a2a00; }
+.own-pick { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.own-pick .btn.on { outline: 2px solid var(--rar); }
+.own-pick .btn.gold { color: #ffd23f; }
+.gold-text { color: #ffd23f; }
