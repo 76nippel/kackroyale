@@ -338,3 +338,64 @@ test('daily login: once per day, streak, clock rollback blocked; wheel limits', 
   assert.equal(paid, D.WHEEL_PAID_MAX);
   assert.ok(D.spinWheel(s, t0 + 2 * day).error);
 });
+
+test('skill tree: points from level, requirements, effects, mutation and rarity nodes', async () => {
+  const { skillTree, pointsFree, learn, canLearn, skillMods, resetSkills } = await import('../src/creatures/SkillTree.js');
+  const c = createCreature(1, 'mini_kack', { level: 9 });
+  assert.equal(pointsFree(c), 3);
+  assert.ok(canLearn(c, 'k2'), 'k2 needs k1');
+  assert.equal(learn(c, 'k1'), null);
+  assert.equal(learn(c, 'k2'), null);
+  assert.equal(pointsFree(c), 1);
+  assert.ok(learn(c, 'k3'), 'k3 costs 2');
+  const m = skillMods(c);
+  assert.ok(Math.abs(m.atk - 0.1) < 1e-9 && Math.abs(m.crit - 0.08) < 1e-9);
+  // element strike is an active skill on Q
+  c.level = 15; c.mutations = ['feuer', 'eis'];
+  const ids = skillTree(c).map((n) => n.id);
+  assert.ok(ids.some((id) => id.startsWith('e_')) && ids.includes('m_feuer') && ids.some((id) => id.startsWith('c_feuer_eis')));
+  const el = ids.find((id) => id.startsWith('e_'));
+  assert.equal(learn(c, el), null);
+  assert.equal(skillMods(c).active.id, el);
+  resetSkills(c);
+  assert.equal(pointsFree(c), 5);
+  // rare creatures get rarity nodes, common ones don't
+  const rare = SPECIES_LIST.find((s) => s.rarity === 'legendary' && !s.secret);
+  assert.ok(skillTree(createCreature(2, rare.id)).some((n) => n.id === 'r_legendary'));
+  assert.ok(!skillTree(c).some((n) => n.branch === 'Seltenheit'));
+});
+
+test('dungeon: room plan ends in boss, death rule halves chest loot, challenges pay once', async () => {
+  const D = await import('../src/progression/DungeonSystem.js');
+  const rooms = D.planRooms('schwer', () => 0.3);
+  assert.equal(rooms.length, 8);
+  assert.equal(rooms.at(-1), 'boss');
+  assert.equal(rooms[0], 'kampf');
+  assert.ok(D.enemyScale('normal', 5).hp > D.enemyScale('normal', 0).hp);
+  const boss = D.rollChest('albtraum', 9, () => 0.5, { boss: true });
+  assert.equal(boss.eggs.mythisch, 1);
+  const kept = D.payout({ coins: 101, crystals: 4, items: { mutagen_feuer: 3, entwicklungskern: 2 }, eggs: { selten: 1 } }, true);
+  assert.deepEqual(kept, { coins: 50, crystals: 0, items: { mutagen_feuer: 1 }, eggs: {} });
+  const s = defaultSave();
+  const ch = D.dailyChallenge();
+  const r1 = D.recordDungeon(s, { diff: 'normal', biome: ch.biome, rooms: 6, cleared: true, died: false, chests: 6, challenge: ch });
+  assert.ok(r1.reward && r1.unlocked === 'schwer');
+  const r2 = D.recordDungeon(s, { diff: 'normal', biome: ch.biome, rooms: 6, cleared: true, died: false, chests: 6, challenge: ch });
+  assert.equal(r2.reward, null);
+  assert.equal(s.dungeon.best.normal, 6);
+});
+
+test('raid: records best time, crystals once per boss per day, first heroic win gives skin', async () => {
+  const R = await import('../src/progression/RaidSystem.js');
+  const s = defaultSave();
+  assert.ok(!R.raidUnlocked(s, 'abortgott', 'heroisch'));
+  const w1 = R.recordRaid(s, { boss: 'abortgott', diff: 'normal', won: true, time: 100, day: 5 });
+  assert.equal(w1.reward.crystals, 2);
+  assert.ok(R.raidUnlocked(s, 'abortgott', 'heroisch'));
+  const w2 = R.recordRaid(s, { boss: 'abortgott', diff: 'normal', won: true, time: 90, day: 5 });
+  assert.equal(w2.reward.crystals, undefined);
+  assert.equal(s.raid.best['abortgott:normal'], 90);
+  const h = R.recordRaid(s, { boss: 'abortgott', diff: 'heroisch', won: true, time: 200, day: 6 });
+  assert.equal(h.reward.skin, 'raid_sternenstaub');
+  assert.equal(R.recordRaid(s, { boss: 'abortgott', diff: 'heroisch', won: false, time: 30, day: 6 }).reward, null);
+});

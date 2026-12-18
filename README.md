@@ -33,6 +33,7 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 | Leertaste | Furz-Jump, in der Luft nochmal = Doppel-Furz, harte Landung = Stampfer |
 | Shift | Sprint |
 | 1 / 2 / 3 | Kreatur im Arena-Team wechseln (8 s Abklingzeit) |
+| Q | Aktive Fähigkeit aus dem Fähigkeitenbaum |
 | E | Spezialfähigkeit (Element, Spezialform oder Salmonellen/Hämorrhoiden; Kombi-Arten feuern zwei) |
 | Mausrad | Zoom |
 | Esc / P | Pause |
@@ -63,6 +64,12 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 - **Brutstation**: 4 Eiertypen (Kanal-, Seltenes, Episches, Mythisches Ei), 2 Brutkästen, Lager für 20 Eier; Eier aus Login, Glücksrad oder Kauf. Geheime Kreaturen schlüpfen nie
 - **Login-Kalender** (7 Tage, Serie, Jackpot jede 4. Woche) und **Glücksrad** (1× gratis + 5× für 150 🪙 pro Tag). Geschützt gegen Neustart (Tag wird gespeichert, Gewinn vor der Animation) und gegen zurückgestellte Uhr
 - **Sperren** (🔒 in der Kollektion): gesperrte und trainierende Kreaturen können nicht gespült oder fusioniert werden
+
+## Gameplay-Erweiterung (Phase 2)
+
+- **Fähigkeitenbaum** (`src/creatures/SkillTree.js`, Tab „Fähigkeiten“): 1 Punkt pro 3 Level plus Entwicklungs-Kerne. Zweige Kraft (Angriff, Krit, Berserker), Zähigkeit (Leben, Panzer, Regeneration), Tempo (Tempo, Abklingzeit, Ausweichen). Dazu ein aktiver Elementarschlag pro Element der Kreatur (auch Wasser-Flutwelle, Heiliges Licht, Schattenstoß, Seuchenwolke), ein Mutationsangriff pro Mutation, ein Kombi-Angriff bei Mutationskombinationen und Seltenheits-Fähigkeiten ab Episch (bis zum „Letzten Atem“ für Göttlich/Geheim). Aktive Fähigkeit liegt auf Q. Zurücksetzen kostet 250 🪙
+- **Dungeon** (Tab „Dungeon“): 4 Stufen (Leicht 5 Räume bis Albtraum 10 Räume), zufällige Räume (Kampf, Fallen, Elite-Wache, Schatzkammer, Ereignis), Boss am Ende, Gegner werden mit jedem Raum stärker. Nach jedem Raum eine Truhe (Kackcoins, Items, Mutagene, Eier, Entwicklungs-Kerne) und die Wahl: tiefer oder Beute sichern. Wer fällt, behält die Hälfte der Truhen-Coins und -Items. Tages- und Wochen-Herausforderung mit Modifikator (Horde, Elite-Nest, Glaskanone). Alle 5 Kanalisations-Umgebungen
+- **Boss-Raid** (Tab „Boss-Raid“, ab Spielerlevel 3): alle 8 Bosse einzeln auf Normal, Heroisch, Legendär, mit Verstärkungswellen, Zielzeit, Bestzeiten und Versuchen. Sieg: Ei (selten bis mythisch), Mutagen, Entwicklungs-Kern, Kristalle einmal pro Boss und Tag. Der erste Sieg auf Heroisch schaltet einen von 8 exklusiven Raid-Skins frei
 
 ## Struktur
 

@@ -10,6 +10,15 @@ export const SKINS = {
   gold:       { name: 'Echtgold', color: '#ffd23f', emissive: '#4a3000', shiny: true, rarity: 'legendary', price: { coins: 1100 } },
   diamant:    { name: 'Diamant', color: '#bff8ff', emissive: '#205a6a', shiny: true, rarity: 'legendary', price: { crystals: 8 } },
   nacht:      { name: 'Nachtschatten', color: '#1a1030', emissive: '#4a1a8a', anim: 'pulse', rarity: 'epic', exclusive: true },
+  // boss raid exclusives (first win on Heroisch)
+  raid_porzellan:    { name: 'Porzellanglanz', color: '#f4f4ff', shiny: true, rarity: 'epic', exclusive: true },
+  raid_kloake:       { name: 'Kloakenkönig', color: '#3a4a1a', emissive: '#6a8a00', anim: 'pulse', rarity: 'legendary', exclusive: true },
+  raid_chlor:        { name: 'Chlorblau', color: '#6ad8ff', emissive: '#0a5a8a', rarity: 'epic', exclusive: true },
+  raid_seuche:       { name: 'Seuchenträger', color: '#a8b82a', emissive: '#4a5a00', anim: 'pulse', rarity: 'legendary', exclusive: true },
+  raid_magma:        { name: 'Magmakern', color: '#2a0800', emissive: '#ff6a00', anim: 'pulse', rarity: 'legendary', exclusive: true },
+  raid_gummi:        { name: 'Pümpelgummi', color: '#c81a2a', shiny: true, rarity: 'epic', exclusive: true },
+  raid_entzuendet:   { name: 'Entzündet', color: '#ff3a5a', emissive: '#8a0010', anim: 'pulse', rarity: 'legendary', exclusive: true },
+  raid_sternenstaub: { name: 'Sternenstaub', color: '#1a0a4a', emissive: '#6a4dff', anim: 'rainbow', shiny: true, rarity: 'mythical', exclusive: true },
   regenbogen: { name: 'Regenbogen', color: '#ff4a4a', anim: 'rainbow', shiny: true, rarity: 'mythical', price: { crystals: 15 } },
 };
 

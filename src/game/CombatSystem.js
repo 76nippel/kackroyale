@@ -16,9 +16,14 @@ export const SPECIALS = {
   gold:    { name: 'Goldregen', cd: 10, desc: 'Explosion aus Gold, Gegner lassen Kackcoins fallen.' },
   kosmos:  { name: 'Meteoritenschauer', cd: 11, desc: 'Meteoriten regnen auf Gegner herab.' },
   salmonellen:   { name: 'Bakterienexplosion', cd: 10, desc: 'Bakterienexplosion + Infektionswelle: Gegner werden verseucht und schwächer, verseuchter Schleim bleibt liegen, eine Bakterienkolonie kämpft mit.' },
+  // skill-tree element strikes (no species fires these on E)
+  wasser:   { name: 'Flutwelle', cd: 9, desc: 'Riesige Abwasserwelle, spült Gegner weg und verlangsamt sie.' },
+  licht:    { name: 'Heiliges Licht', cd: 12, desc: 'Lichtexplosion, heilt dich um 25 %.' },
+  schatten: { name: 'Schattenstoß', cd: 9, desc: 'Trifft alle Gegner in der Nähe hart, du wirst kurz unverwundbar.' },
+  seuche:   { name: 'Seuchenwolke', cd: 10, desc: 'Ansteckende Wolke: Gift und Infektion.' },
   haemorrhoiden: { name: 'Hämorrhoiden-Hammer', cd: 10, desc: 'Hämorrhoiden-Hammer + Schmerzexplosion, dann Entzündungsmodus (mehr Schaden) mit doppelter Schwellung, die um dich kreist.' },
 };
-export const SPECIAL_ICONS = { erde: '💨', gift: '☠️', feuer: '🔥', eis: '❄️', strom: '⚡', schleim: '🟢', radio: '☢️', daemon: '😈', gold: '🪙', kosmos: '☄️', salmonellen: '🦠', haemorrhoiden: '🔴' };
+export const SPECIAL_ICONS = { erde: '💨', gift: '☠️', feuer: '🔥', eis: '❄️', strom: '⚡', schleim: '🟢', radio: '☢️', daemon: '😈', gold: '🪙', kosmos: '☄️', salmonellen: '🦠', haemorrhoiden: '🔴', wasser: '💧', licht: '✨', schatten: '🌑', seuche: '🦠' };
 
 const sphereGeo = new THREE.IcosahedronGeometry(1, 0);
 const v1 = new THREE.Vector3();
@@ -309,6 +314,25 @@ export class CombatSystem {
         });
         break;
       }
+      case 'wasser':
+        a.audio.play('gurgle');
+        this.shockwave(pos, 9, atk * 1.7, 'player', { element: 'wasser', knock: 22, color: ['#3a8aff', '#bfe0ff', '#ffffff'], onHit: (e) => { e.status.slow = 3; } });
+        break;
+      case 'licht':
+        a.audio.play('evolveDone');
+        p.heal(p.maxHp * 0.25);
+        this.shockwave(pos, 7, atk * 1.6, 'player', { element: 'licht', knock: 6, color: ['#fff3a0', '#ffffff'] });
+        break;
+      case 'schatten':
+        a.audio.play('teleport');
+        p.invuln = Math.max(p.invuln, 1.5);
+        for (const e of a.enemies) if (!e.dead && e.pos.distanceTo(pos) < 8) { this.damageEnemy(e, atk * 2.4, { element: 'schatten', silent: true }); a.particles.emit(e.pos.clone().setY(1), { count: 12, color: ['#4a2a6a', '#000000'], speed: 4, life: 0.5, size: 0.25 }); }
+        break;
+      case 'seuche':
+        a.audio.play('fart', { power: 1.2 });
+        this.zones.push({ pos, radius: 6, time: 7, kind: 'gift', dps: atk * 0.55, color: ['#8a9a2a', '#c8d82a'] });
+        for (const e of a.enemies) if (!e.dead && e.pos.distanceTo(pos) < 6) e.status.infect = 6;
+        break;
       case 'erde':
       default:
         a.audio.play('fart', { power: 2.5 });

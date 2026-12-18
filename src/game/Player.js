@@ -16,6 +16,7 @@ export function specialKeysFor(creature) {
 }
 import { disposeObject } from '../render/ps1.js';
 import { creatureElements } from '../creatures/ElementSystem.js';
+import { skillMods, ACTIVE_CD } from '../creatures/SkillTree.js';
 
 const GRAVITY = 26;
 
@@ -41,18 +42,27 @@ export class Player {
       jump: traitMod(creature, 'jump') * up.jump,
       area: traitMod(creature, 'area'),
     };
-    this.maxHp = Math.round(stats.hp * up.hp);
+    // skill tree passives + the equipped active skill (key Q)
+    const sk = skillMods(creature);
+    this.skill = sk;
+    this.mods.crit += sk.crit;
+    this.mods.armor *= 1 - sk.armor;
+    this.maxHp = Math.round(stats.hp * up.hp * (1 + sk.hp));
     this.hp = this.maxHp;
-    this.baseAtk = stats.atk * up.atk;
+    this.baseAtk = stats.atk * up.atk * (1 + sk.atk);
     this.atk = this.baseAtk;
-    this.speed = stats.spd;
+    this.speed = stats.spd * (1 + sk.spd);
     this.size = stats.size;
     this.radius = 0.55 * stats.size;
     this.slimeImmune = creature.mutations.includes('schleim') || this.element === 'schleim' || creature.traits.includes('glibberig');
     this.maxStamina = 100 * up.stamina;
     this.stamina = this.maxStamina;
     this.staminaDelay = 0;
-    this.specialMax = this.special.cd * up.cooldown;
+    this.specialMax = this.special.cd * up.cooldown * (1 - sk.cd);
+    this.activeSkill = sk.active;
+    this.activeMax = ACTIVE_CD * up.cooldown * (1 - sk.cd);
+    this.activeCd = 3;
+    this.lastStand = sk.lastStand > 0;
     this.specialCd = 2;
     this.attackCd = 0;
     this.combo = 0;
@@ -123,6 +133,11 @@ export class Player {
   takeDamage(amount, knock, _src, ignoreInvuln = false) {
     if (this.dead || (!ignoreInvuln && this.invuln > 0)) return;
     const a = this.arena;
+    if (!ignoreInvuln && this.skill.dodge && Math.random() < this.skill.dodge) {
+      this.invuln = 0.3;
+      a.floatText(this.pos.clone().setY(this.y + 1.8), 'AUSGEWICHEN', 'resist');
+      return;
+    }
     const dmg = Math.max(1, Math.round(amount * this.mods.armor));
     this.hp -= dmg;
     this.invuln = ignoreInvuln ? this.invuln : 0.55;
@@ -132,6 +147,18 @@ export class Player {
     a.audio.play('hurt');
     a.hud.hurt();
     a.shake(0.35);
+    if (this.hp <= 0 && this.lastStand) {
+      // rare skill: survive one lethal hit per fight
+      this.lastStand = false;
+      const tm = a.team?.[a.teamIdx];
+      if (tm) tm.lastStandUsed = true;
+      this.hp = 1;
+      this.invuln = 2;
+      a.floatText(this.pos.clone().setY(this.y + 2.2), 'LETZTER ATEM!', 'crit');
+      a.flashScreen('#fff3a0');
+      a.audio.play('evolveDone');
+      return;
+    }
     if (this.hp <= 0) {
       this.hp = 0;
       this.dead = true;
@@ -153,7 +180,9 @@ export class Player {
     // Entzündungsmodus: from the special, or permanently below 50 % HP with the Hämorrhoiden mutation
     this.inflamed = Math.max(0, this.inflamed - dt);
     const inflamed = this.inflamed > 0 || (this.creature.mutations.includes('haemorrhoiden') && this.hp < this.maxHp * 0.5);
-    this.atk = this.baseAtk * (inflamed ? 1.35 : 1);
+    this.atk = this.baseAtk * (inflamed ? 1.35 : 1) * (this.skill.berserk && this.hp < this.maxHp * 0.5 ? 1 + this.skill.berserk : 1);
+    if (this.skill.regen) this.heal(this.maxHp * this.skill.regen * dt);
+    this.activeCd = Math.max(0, this.activeCd - dt);
     if (inflamed && Math.random() < dt * 8) a.particles.emit(this.pos.clone().setY(this.y + 0.5), { count: 1, color: '#ff2a4a', speed: 1, gravity: -2, life: 0.5, size: 0.15 });
     this.updateOrbiters(dt);
 
@@ -260,6 +289,15 @@ export class Player {
       this.specialCd = this.specialMax;
       a.combat.special(this);
       this.model.userData.squash = 1;
+    }
+    // active skill from the skill tree
+    if (this.activeSkill && input.pressed('KeyQ') && this.activeCd <= 0) {
+      this.activeCd = this.activeMax;
+      const keys = this.activeSkill.keys;
+      const power = 1.1 + this.skill.power;
+      keys.forEach((k, i) => (i === 0 ? a.combat.specialOne(this, k, power) : a.later(0.35 * i, () => a.combat.specialOne(this, k, power))));
+      this.model.userData.squash = 1;
+      a.run.skillUses = (a.run.skillUses || 0) + 1;
     }
     // radioactive aura
     if (this.creature.mutations.includes('radioaktiv')) {

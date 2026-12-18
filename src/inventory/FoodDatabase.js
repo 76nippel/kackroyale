@@ -132,6 +132,7 @@ const LIST = [
   // ---------- Training items ----------
   { ...M('kack_protein', 'Kack-Protein', '🥤', 'rare', 'Ein Shake aus 100 % Ballaststoff-Isolat.', 'Trainingszentrum: verdoppelt Werte und XP eines laufenden Trainings.', 30), category: 'training' },
   { ...M('turbo_pflaume', 'Turbo-Pflaume', '🫐', 'epic', 'Wirkt sofort. Wirklich sofort.', 'Trainingszentrum: beendet ein laufendes Training sofort.', 45), category: 'training' },
+  { ...M('entwicklungskern', 'Entwicklungs-Kern', '🌟', 'epic', 'Ein pulsierender Kern aus verdichteter Erfahrung.', 'Fähigkeitenbaum: +1 Fähigkeitspunkt für eine Kreatur. Aus Dungeon-Truhen und Boss-Raids.', 60), category: 'training' },
 
   // ---------- Mutagens ----------
   MU('mutagen_radioaktiv', 'Uran-Brocken', '🟩', 'rare', 'radioaktiv', 'Summt leise. Nicht ablecken.', 25),

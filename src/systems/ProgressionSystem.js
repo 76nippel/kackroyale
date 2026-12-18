@@ -1,3 +1,4 @@
+import { SKINS, ACCESSORIES } from '../creatures/Cosmetics.js';
 // Currencies, player level, upgrades, achievements (with rewards) and highscores.
 import { dexProgress, registerCreature } from '../creatures/Kackdex.js';
 import { addEgg, EGG_TIERS } from '../progression/EggSystem.js';
@@ -36,8 +37,8 @@ export function grantReward(save, r = {}) {
   if (r.crystals) { save.crystals += r.crystals; save.stats.crystalsEarned += r.crystals; parts.push(`${CRYSTALS.icon} ${r.crystals}`); }
   const inv = new Inventory(save);
   for (const [id, n] of Object.entries(r.items || {})) if (inv.add(id, n)) parts.push(`${n}× ${ITEMS[id].icon} ${ITEMS[id].name}`);
-  if (r.skin && !save.cosmetics.skins.includes(r.skin)) { save.cosmetics.skins.push(r.skin); parts.push(`Skin „${r.skin}“`); }
-  if (r.accessory && !save.cosmetics.accessories.includes(r.accessory)) { save.cosmetics.accessories.push(r.accessory); parts.push(`Accessoire „${r.accessory}“`); }
+  if (r.skin && !save.cosmetics.skins.includes(r.skin)) { save.cosmetics.skins.push(r.skin); parts.push(`Skin „${SKINS[r.skin]?.name || r.skin}“`); }
+  if (r.accessory && !save.cosmetics.accessories.includes(r.accessory)) { save.cosmetics.accessories.push(r.accessory); parts.push(`Accessoire „${ACCESSORIES[r.accessory]?.name || r.accessory}“`); }
   for (const [tier, n] of Object.entries(r.eggs || {})) if (addEgg(save, tier, n)) parts.push(`${n}× ${EGG_TIERS[tier].icon} ${EGG_TIERS[tier].name}`);
   if (r.creature && getSpecies(r.creature)) {
     const c = createCreature(save.nextUid++, r.creature, { level: 10 });

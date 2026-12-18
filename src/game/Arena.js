@@ -23,7 +23,8 @@ const SECRET = { minX: -6, maxX: 6, minZ: -43, maxZ: -HALF };
 const MAX_ALIVE = 32;
 
 export class Arena {
-  constructor(game, creature, biomeId = 'kloake', teamCreatures = [creature]) {
+  constructor(game, creature, biomeId = 'kloake', teamCreatures = [creature], mode = null) {
+    this.mode = mode; // DungeonMode / RaidMode or null for the normal wave arena
     this.game = game;
     this.save = game.save;
     this.audio = game.audio;
@@ -81,6 +82,7 @@ export class Arena {
     this.hud.banner(this.biome.name, this.biome.desc);
     this.wasLocked = false;
     this.audio.music(this.biome.music);
+    this.mode?.init(this);
   }
 
   get aliveCount() {
@@ -315,6 +317,11 @@ export class Arena {
   spawnEnemy(type, pos, boss = false, elite = false) {
     const p = pos || this.spawnPoint();
     const e = new Enemy(this, type, p, Math.max(1, this.run.wave), boss, elite);
+    if (this.mode) {
+      const sc = this.mode.scale(this, e);
+      e.maxHp = e.hp = Math.round(e.maxHp * sc.hp);
+      e.dmg *= sc.dmg;
+    }
     if (elite) this.particles.ring(p.clone().setY(0.4), { count: 30, color: ['#ffd23f', '#ffffff'], speed: 6, life: 0.5, size: 0.25 });
     this.enemies.push(e);
     this.particles.emit(p.clone().setY(0.5), { count: boss ? 80 : 14, color: ['#3a3a2a', '#5a5a3a', '#8ac83a'], speed: boss ? 8 : 3, up: 1, life: 0.8, size: boss ? 0.4 : 0.2 });
@@ -358,7 +365,8 @@ export class Arena {
     const luck = this.player.mods.luck;
     if (e.elite) {
       r.eliteKills++;
-      this.dropCrystal(e.pos.clone());
+      // special modes are repeatable: crystals from elites only sometimes there
+      if (!this.mode || Math.random() < 0.25) this.dropCrystal(e.pos.clone());
       for (let i = 0; i < 3; i++) this.dropCurrency(e.pos.clone(), 2);
     }
     if (e.isBoss) {
@@ -368,14 +376,15 @@ export class Arena {
       this.boss = null;
       this.hud.bossBar(null);
       this.closeBossPortal();
-      this.hud.banner(`${e.def.name} BESIEGT!`, 'Das Abfluss-Portal ist offen: Betreten beendet die Runde mit +50 % Kackcoins');
+      if (!this.mode) this.hud.banner(`${e.def.name} BESIEGT!`, 'Das Abfluss-Portal ist offen: Betreten beendet die Runde mit +50 % Kackcoins');
+      else this.hud.banner(`${e.def.name} BESIEGT!`, '');
       this.audio.play('bossDefeated');
       this.audio.music(this.biome.music);
-      const nCrystals = e.type === this.biome.boss ? 3 : 1;
+      const nCrystals = this.mode ? 0 : e.type === this.biome.boss ? 3 : 1; // modes pay crystals through their own capped rewards
       for (let i = 0; i < nCrystals; i++) this.dropCrystal(e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 0, (Math.random() - 0.5) * 4)));
       for (let i = 0; i < 4; i++) this.spawnPickup(rollLoot(Math.random, luck + 0.5, i === 0 ? 'epic' : 'rare'), e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 0, (Math.random() - 0.5) * 4)));
       for (let i = 0; i < 8; i++) this.dropCurrency(e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 5, 0, (Math.random() - 0.5) * 5)), 3);
-      this.openPortal();
+      if (this.mode) this.mode.onBossKilled(this, e); else this.openPortal();
       return;
     }
     if (Math.random() < 0.3 + luck * 0.1) this.spawnPickup(rollLoot(Math.random, luck + this.run.wave * 0.02), e.pos.clone());
@@ -572,6 +581,7 @@ export class Arena {
 
   // ---------- waves ----------
   startWave() {
+    if (this.mode) { this.mode.startWave(this); return; }
     const r = this.run;
     r.wave++;
     const w = r.wave;
@@ -633,6 +643,7 @@ export class Arena {
 
   updateWaves(dt) {
     if (this.player.dead) return;
+    if (this.waveState === 'done') return;
     if (this.waveState === 'break') {
       this.waveTimer -= dt;
       if (this.waveTimer <= 0) this.startWave();
@@ -640,9 +651,14 @@ export class Arena {
     }
     this.spawnTimer -= dt;
     if (this.queue.length && this.spawnTimer <= 0 && this.aliveCount < MAX_ALIVE) {
-      const eliteChance = (this.run.wave >= 3 ? 0.03 + this.run.wave * 0.004 : 0) * (this.save.boosters.elite > 0 ? 3 : 1) + (this.save.boosters.elite > 0 ? 0.04 : 0);
+      const eliteChance = (this.mode?.forceElite ? 1 : this.mode?.eliteChance || 0) + (this.run.wave >= 3 ? 0.03 + this.run.wave * 0.004 : 0) * (this.save.boosters.elite > 0 ? 3 : 1) + (this.save.boosters.elite > 0 ? 0.04 : 0);
       this.spawnEnemy(this.queue.shift(), null, false, Math.random() < eliteChance);
       this.spawnTimer = Math.max(0.22, 1.0 - this.run.wave * 0.04);
+    }
+    if (!this.queue.length && this.aliveCount === 0 && !this.bossPortal && this.mode) {
+      this.waveState = 'done';
+      this.mode.onClear(this);
+      return;
     }
     if (!this.queue.length && this.aliveCount === 0 && !this.bossPortal) {
       this.waveState = 'break';
@@ -721,6 +737,7 @@ export class Arena {
     const p = new Player(this, next.c, this.save);
     this.applyTeamBonus(p);
     if (next.hp != null) p.hp = Math.max(1, Math.min(p.maxHp, next.hp));
+    if (next.lastStandUsed) p.lastStand = false;
     p.pos.copy(old.pos);
     p.facing = old.facing;
     p.invuln = 1.2;
@@ -796,6 +813,7 @@ export class Arena {
     this.hazards.update(dt);
     this.env.update(dt);
     this.events.update(dt);
+    this.mode?.update?.(this, dt);
     const pool = !this.player.dead && this.player.y < 0.2 ? this.poolAt(this.player.pos) : null;
     if (pool) this.hazards.hurtTick(this.player, (pool.kind === 'poison' ? 6 : 12) * dt);
 
@@ -863,6 +881,7 @@ export class Arena {
       time: Math.round(r.startTime),
       creatureUid: this.creature.uid,
       teamUids: this.team.filter((m) => m.used).map((m) => m.c.uid),
+      mode: this.mode?.result(this, reason) || null,
     };
     // the game picks this up after the frame, so nothing is disposed mid-update
     this.result = result;

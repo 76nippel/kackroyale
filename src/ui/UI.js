@@ -159,7 +159,7 @@ export class UI {
 
   showResults(res, info, onDone) {
     const o = this.overlayEl;
-    const titles = { death: 'KALLE IST GEPLATZT', portal: 'DURCH DEN ABFLUSS ENTKOMMEN', quit: 'RUNDE BEENDET' };
+    const titles = { death: 'KALLE IST GEPLATZT', portal: 'DURCH DEN ABFLUSS ENTKOMMEN', quit: 'RUNDE BEENDET', secured: 'BEUTE GESICHERT', dungeon_clear: 'DUNGEON BEZWUNGEN', raid_win: 'RAID GEWONNEN' };
     const items = Object.entries(res.items).map(([id, n]) => {
       const it = ITEMS[id];
       return `<div class="res-item" style="border-color:${RARITIES[it.rarity].color}" title="${esc(it.name)}"><span>${it.icon}</span><b>${n}</b></div>`;
@@ -182,6 +182,7 @@ export class UI {
         ${info.biome ? `<div class="small" style="color:${info.biome.accent}">${info.biome.icon} ${esc(info.biome.name)} · Belohnungs-Faktor ×${info.biome.reward}</div>` : ''}
         ${info.biomeInfo?.completedNow ? `<div class="lvlup">🏆 ${esc(info.biome.name)} ABGESCHLOSSEN!</div>` : ''}
         ${info.biomeInfo?.unlocked ? `<div class="lvlup">🔓 Neue Arena freigeschaltet: ${esc(BIOMES[info.biomeInfo.unlocked].name)}</div>` : ''}
+        ${(info.modeLines || []).map((l) => `<div class="lvlup">${esc(l)}</div>`).join('')}
         ${res.bossRewardText ? `<div class="small">Boss-Belohnung: ${esc(res.bossRewardText)}</div>` : ''}
         ${res.overflowCoins ? `<div class="small muted">Volle Stapel in ${res.overflowCoins} Kackcoins umgewandelt.</div>` : ''}
         ${res.boostersUsed?.length ? `<div class="small muted">Booster aktiv: ${res.boostersUsed.map((k) => ({ coins: 'Münzen ×2', xp: 'XP ×2', luck: 'Glück', elite: 'Elite-Lockstoff' }[k])).join(', ')}</div>` : ''}

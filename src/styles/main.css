@@ -74,9 +74,9 @@ input[type='checkbox'] { accent-color: var(--green); }
 .cur { font-size: 16px; background: #120c06; border: 2px solid var(--line); padding: 4px 10px; border-radius: 3px; }
 .active { flex: 1; color: var(--muted); }
 .active b { color: var(--text); }
-.tabs { position: absolute; top: 66px; left: 10px; display: flex; flex-direction: column; gap: 5px; width: 118px; }
-.tab { display: flex; align-items: center; gap: 6px; font-family: var(--head); font-size: 12px; color: var(--text); background: var(--panel); border: 2px solid var(--line); padding: 7px 8px; cursor: pointer; border-radius: 4px; box-shadow: 2px 2px 0 #000; text-align: left; }
-.tab span { font-size: 16px; }
+.tabs { position: absolute; top: 66px; left: 10px; display: flex; flex-direction: column; gap: 3px; width: 118px; }
+.tab { display: flex; align-items: center; gap: 6px; font-family: var(--head); font-size: 11px; color: var(--text); background: var(--panel); border: 2px solid var(--line); padding: 4px 7px; cursor: pointer; border-radius: 4px; box-shadow: 2px 2px 0 #000; text-align: left; }
+.tab span { font-size: 14px; }
 .tab:hover { background: #4a3216; }
 .tab.on { background: var(--green); color: #1a1004; border-color: #2a4a0a; }
 .side { position: absolute; top: 66px; right: 10px; bottom: 10px; width: min(480px, calc(100vw - 160px)); overflow-y: auto; padding: 12px 16px 20px; }
@@ -492,3 +492,25 @@ select.mini { font-size: 11px; padding: 3px 4px; max-width: 130px; }
 .wheel span { position: absolute; left: 50%; top: 0; height: 50%; width: 0; transform-origin: 50% 100%; }
 .wheel span i { position: absolute; top: 10px; left: 0; transform: translateX(-50%) ; writing-mode: vertical-rl; font-style: normal; font-size: 10px; font-family: var(--head); color: #fff; text-shadow: 1px 1px 0 #000; white-space: nowrap; }
 .wheel-pin { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 26px; color: var(--yellow); text-shadow: 2px 2px 0 #000; }
+.hud-special.hud-active { right: 108px; }
+
+/* ---------- skill tree ---------- */
+.skill-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.skill { display: flex; flex-direction: column; gap: 3px; background: var(--panel2); border: 2px solid var(--line); border-radius: 6px; padding: 6px; font-size: 12px; }
+.skill small { color: var(--muted); }
+.skill.got { border-color: var(--green); }
+.skill.eq { box-shadow: 0 0 10px var(--yellow); border-color: var(--yellow); }
+.skill.locked { opacity: 0.6; }
+.skill.can { border-color: #c46bff; }
+.skill .btn { margin-top: auto; }
+
+/* ---------- dungeon + raid ---------- */
+.challenge { display: flex; flex-direction: column; gap: 3px; background: var(--panel2); border: 2px solid var(--line); border-radius: 6px; padding: 7px; margin: 5px 0; }
+.challenge.got { opacity: 0.6; }
+.challenge small { color: var(--muted); }
+.small-biomes { display: grid; grid-template-columns: repeat(3, 1fr); }
+.small-biomes .biome { padding: 6px; }
+.raid-bosses { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+.raid-boss { display: flex; flex-direction: column; text-align: left; background: var(--panel2); color: var(--text); border: 2px solid var(--line); border-radius: 6px; padding: 6px; cursor: pointer; font-family: var(--body); }
+.raid-boss.on { border-color: var(--red); box-shadow: 0 0 10px rgba(232, 74, 58, 0.6); }
+.raid-boss small { color: var(--muted); }

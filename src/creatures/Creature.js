@@ -43,6 +43,7 @@ export function createCreature(uid, speciesId, opts = {}) {
     skin: opts.skin || null,
     accessory: opts.accessory || null,
     train: { atk: 0, hp: 0, spd: 0, def: 0 }, // points from the training centre
+    skills: [], activeSkill: null, devPoints: 0, // skill tree
     locked: false, // locked creatures can't be released, sold or fused
   };
 }

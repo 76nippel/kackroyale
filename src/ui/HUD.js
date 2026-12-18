@@ -33,6 +33,7 @@ export class HUD {
         <div class="bar stamina"><i></i></div>
       </div>
       <div class="hud-special"><div class="sp-icon"></div><div class="sp-cd"></div><small>E</small><div class="sp-name"></div></div>
+      <div class="hud-special hud-active hidden"><div class="sp-icon"></div><div class="sp-cd"></div><small>Q</small><div class="sp-name"></div></div>
       <div class="hud-vignette"></div>
       <div class="hud-floats"></div>
       <div class="hud-lock hidden">Klicke ins Spiel, um die Maus zu fangen · Rechte Maustaste halten = umsehen</div>
@@ -77,6 +78,9 @@ export class HUD {
     const sp = getSpecies(p.creature.speciesId);
     this.q('.hud-name').innerHTML = `${esc(displayName(p.creature))} <small>Lv ${p.creature.level} · ${esc(sp.name)}</small>`;
     this.q('.sp-name').textContent = p.special.name;
+    const act = this.q('.hud-active');
+    act.classList.toggle('hidden', !p.activeSkill);
+    if (p.activeSkill) { act.querySelector('.sp-icon').textContent = p.activeSkill.icon; act.querySelector('.sp-name').textContent = p.activeSkill.name; }
     const icons = { erde: '💨', gift: '☠️', feuer: '🔥', eis: '❄️', strom: '⚡', schleim: '🟢', radio: '☢️', daemon: '😈', gold: '🪙', kosmos: '☄️', salmonellen: '🦠', haemorrhoiden: '🔴' };
     this.q('.sp-icon').textContent = p.specialKeys.map((k) => icons[k] || '💨').join('');
     this.q('.sp-icon').classList.toggle('dual', p.specialKeys.length > 1);
@@ -117,6 +121,12 @@ export class HUD {
         el.classList.toggle('dead', m.dead);
       });
       this.q('.tm-cd').textContent = a.switchCd > 0 ? `Wechsel in ${Math.ceil(a.switchCd)} s` : 'Wechsel bereit (1/2/3)';
+    }
+    if (p.activeSkill) {
+      const af = p.activeCd / p.activeMax;
+      const act = this.q('.hud-active');
+      act.querySelector('.sp-cd').style.height = `${af * 100}%`;
+      act.classList.toggle('ready', af <= 0);
     }
     const cdFrac = p.specialCd / p.specialMax;
     const cd = this.q('.sp-cd');

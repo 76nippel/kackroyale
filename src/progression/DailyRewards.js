@@ -47,7 +47,7 @@ function grantEntry(save, entry, jackpot, rng) {
   if (egg && addEgg(save, egg)) parts.push(`${EGG_TIERS[egg].icon} ${EGG_TIERS[egg].name}`);
   if (entry.booster) for (const [k, n] of Object.entries(entry.booster)) { save.boosters[k] = (save.boosters[k] || 0) + n; parts.push(`Booster ${k} ×${n}`); }
   if (entry.cosmetic) {
-    const skins = Object.keys(SKINS).filter((k) => !save.cosmetics.skins.includes(k));
+    const skins = Object.keys(SKINS).filter((k) => !SKINS[k].exclusive && !save.cosmetics.skins.includes(k));
     const accs = Object.keys(ACCESSORIES).filter((k) => !save.cosmetics.accessories.includes(k));
     const pick = [...skins.map((k) => ['skin', k]), ...accs.map((k) => ['accessory', k])];
     if (pick.length) {

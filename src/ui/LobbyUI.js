@@ -24,6 +24,10 @@ import { loginState, wheelState } from '../progression/DailyRewards.js';
 import { TrainingUI } from './TrainingUI.js';
 import { HatcheryUI } from './HatcheryUI.js';
 import { RewardsUI } from './RewardsUI.js';
+import { SkillTreeUI } from './SkillTreeUI.js';
+import { DungeonUI, RaidUI } from './ModesUI.js';
+import { pointsFree } from '../creatures/SkillTree.js';
+import { dailyChallenge } from '../progression/DungeonSystem.js';
 import { creatureElements, teamSynergies, advantageVs, BIOME_ELEMENT, elIcon, elName } from '../creatures/ElementSystem.js';
 
 // [id, label, icon, area style]
@@ -37,6 +41,9 @@ const TABS = [
   ['fusion', 'Fusionslabor', '⚛️', 'fusion'],
   ['labor', 'Evolutionslabor', '🧪', 'evo'],
   ['training', 'Training', '🏋️', 'evo'],
+  ['faehigkeiten', 'Fähigkeiten', '🌟', 'evo'],
+  ['dungeon', 'Dungeon', '🕳️', 'misc'],
+  ['raid', 'Boss-Raid', '👑', 'misc'],
   ['brut', 'Brutstation', '🥚', 'misc'],
   ['belohnungen', 'Belohnungen', '🎁', 'misc'],
   ['aufgaben', 'Aufgaben', '📜', 'quests'],
@@ -79,6 +86,9 @@ export class LobbyUI {
       fusion: new FusionUI(this),
       labor: new EvolutionUI(this),
       training: new TrainingUI(this),
+      faehigkeiten: new SkillTreeUI(this),
+      dungeon: new DungeonUI(this),
+      raid: new RaidUI(this),
       brut: new HatcheryUI(this),
       belohnungen: new RewardsUI(this),
       aufgaben: new QuestsUI(this),
@@ -151,7 +161,7 @@ export class LobbyUI {
     this.game.lobby.setPreset(panel.preset || 'human');
     // only the two labs show creatures on the pedestals
     this.game.lobby.trainingAnim = null;
-    if (tab !== 'labor' && tab !== 'fusion' && tab !== 'training') {
+    if (tab !== 'labor' && tab !== 'fusion' && tab !== 'training' && tab !== 'faehigkeiten') {
       this.game.lobby.setLabCreature(null);
       this.game.lobby.setPreview(null);
     }
@@ -178,6 +188,8 @@ export class LobbyUI {
       shop: freeRewardReady(s) ? '!' : 0,
       training: s.training.slots.filter((t) => isDone(t, now)).length,
       brut: incubating(s).filter((e) => now >= e.end).length,
+      faehigkeiten: s.creatures.filter((c) => pointsFree(c) > 0).length,
+      dungeon: s.dungeon.dailyDone !== dailyChallenge(now).key && s.dungeon.unlocked.includes('normal') ? '!' : 0,
       belohnungen: (loginState(s, now).ready ? 1 : 0) + wheelState(s, now).free,
     };
     for (const b of this.el.querySelectorAll('[data-badge]')) {

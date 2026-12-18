@@ -59,6 +59,8 @@ export function defaultSave() {
     nextUid: 1,
     tutorialSeen: false,
     team: [], // up to 3 creature uids, [0] = leader (= activeCreature)
+    dungeon: { unlocked: ['leicht'], best: {}, clears: {}, runs: 0, deaths: 0, rooms: 0, chests: 0, dailyDone: -1, weeklyDone: -1 },
+    raid: { best: {}, wins: {}, attempts: {}, crystalDay: {}, unlocked: {} },
     training: { slots: [] }, // { uid, station, mode, start, end, boost }
     eggs: [], // { id, tier, start, end, slot } – slot null = in storage
     nextEggId: 1,
@@ -105,6 +107,9 @@ function sanitize(data) {
       accessory: typeof c.accessory === 'string' ? c.accessory : null,
       train: mergeDefaults({ atk: 0, hp: 0, spd: 0, def: 0 }, c.train),
       locked: c.locked === true,
+      skills: Array.isArray(c.skills) ? c.skills.filter((x) => typeof x === 'string') : [],
+      activeSkill: typeof c.activeSkill === 'string' ? c.activeSkill : null,
+      devPoints: Math.max(0, Math.floor(Number(c.devPoints) || 0)),
     }))
     // never two creatures with the same uid (a broken save must not duplicate creatures)
     .filter((c, i, all) => all.findIndex((x) => x.uid === c.uid) === i);

@@ -15,6 +15,7 @@ import { computeProduction } from '../lobby/FeedingSystem.js';
 import { createCreature, addXp, displayName } from '../creatures/Creature.js';
 import { registerCreature, updateBestLevel } from '../creatures/Kackdex.js';
 import { Arena } from './Arena.js';
+import { finishMode } from '../modes/finishMode.js';
 import { Input } from './Input.js';
 import { UI } from '../ui/UI.js';
 import { esc } from '../ui/dom.js';
@@ -175,23 +176,23 @@ export class Game {
   }
 
   // Core loop step 4: fight in the arena
-  startArena(uid, biomeId = this.save.arena.selected) {
+  startArena(uid, biomeId = this.save.arena.selected, mode = null) {
     const c = this.save.creatures.find((x) => x.uid === uid);
     if (!c) return;
     if (inTraining(this.save, uid)) { this.audio.play('deny'); this.ui.toast(`${esc(displayName(c))} trainiert gerade. Hol sie im Trainingszentrum ab.`); return; }
     // the selected creature leads; the other team slots come along unless they are training
     if (teamOf(this.save)[0]?.uid !== uid) setTeamSlot(this.save, 0, uid);
     const team = teamOf(this.save).filter((x) => !inTraining(this.save, x.uid));
-    if (!BIOMES[biomeId] || !this.save.arena.unlocked.includes(biomeId)) biomeId = 'kloake';
+    if (!BIOMES[biomeId] || (!mode && !this.save.arena.unlocked.includes(biomeId))) biomeId = 'kloake';
     this.save.activeCreature = uid;
-    this.save.arena.selected = biomeId;
+    if (!mode) this.save.arena.selected = biomeId;
     this.clearProduced();
     this.ui.showScreen('none');
     this.ui.closeModal();
     this.mode = 'arena';
     this.input.reset();
     this.input.enabled = true;
-    this.arena = new Arena(this, c, biomeId, team);
+    this.arena = new Arena(this, c, biomeId, team, mode);
     this.arena.resize(this.width, this.height);
     this.input.requestLock();
   }
@@ -221,9 +222,16 @@ export class Game {
     save.stats.crystalsEarned += res.crystals;
     save.stats.eliteKills += res.eliteKills;
     save.stats.eventsSeen += res.events;
-    const firstBossKill = res.mainBossKilled && !save.arena.completed[res.biome];
-    const biomeInfo = recordBiomeRun(save, res.biome, { wave: res.wave, score: res.score, mainBossKilled: res.mainBossKilled, bossKills: res.bossKills });
-    res.bossRewardText = res.bossKills ? grantReward(save, bossReward(res.biome, firstBossKill)) : '';
+    let biomeInfo = {};
+    const modeLines = [];
+    if (res.mode) {
+      // dungeon / raid: own records and rewards, the normal arena progress is untouched
+      modeLines.push(...finishMode(save, res.mode));
+    } else {
+      const firstBossKill = res.mainBossKilled && !save.arena.completed[res.biome];
+      biomeInfo = recordBiomeRun(save, res.biome, { wave: res.wave, score: res.score, mainBossKilled: res.mainBossKilled, bossKills: res.bossKills });
+      res.bossRewardText = res.bossKills ? grantReward(save, bossReward(res.biome, firstBossKill)) : '';
+    }
     const playerUps = addPlayerXp(save, Math.round(res.score / 20 + res.wave * 10));
     res.boostersUsed = boostersUsed;
     const c = save.creatures.find((x) => x.uid === res.creatureUid);
@@ -245,7 +253,7 @@ export class Game {
     st.bestWave = Math.max(st.bestWave, res.wave);
     st.playTime += res.time;
     if (res.secretFound) st.secretsFound++;
-    const rank = res.score > 0 ? recordHighscore(save, { score: res.score, wave: res.wave, kills: res.kills, species: c?.speciesId || '?' }) : 0;
+    const rank = res.score > 0 && !res.mode ? recordHighscore(save, { score: res.score, wave: res.wave, kills: res.kills, species: c?.speciesId || '?' }) : 0;
     const achievements = this.persist(true);
 
     this.input.enabled = false;
@@ -258,7 +266,7 @@ export class Game {
     this.audio.music('lobby');
     if (levelUps) this.audio.play('levelup');
     if (biomeInfo.completedNow) this.audio.play('bossDefeated');
-    this.ui.showResults(res, { rank, levelUps, level: c?.level, name: c ? displayName(c) : '', achievements, biome, biomeInfo, playerUps, playerLevel: save.player.level }, () => this.goLobby('kollektion'));
+    this.ui.showResults(res, { rank, levelUps, level: c?.level, name: c ? displayName(c) : '', achievements, biome, biomeInfo, modeLines, playerUps, playerLevel: save.player.level }, () => this.goLobby('kollektion'));
   }
 
   // ---------- loop ----------
