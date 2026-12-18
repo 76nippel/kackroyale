@@ -415,3 +415,12 @@ select.mini { font-size: 11px; padding: 3px 4px; max-width: 130px; }
 .own-pick .btn.on { outline: 2px solid var(--rar); }
 .own-pick .btn.gold { color: #ffd23f; }
 .gold-text { color: #ffd23f; }
+
+/* production reveal: rarity banner */
+.tier-banner { display: flex; align-items: baseline; justify-content: center; gap: 12px; margin: 6px auto; padding: 6px 14px; border: 3px solid var(--tier); border-radius: 8px; background: #120a02; box-shadow: 0 0 16px var(--tier); }
+.tier-banner b { font-family: var(--head); font-size: 28px; color: var(--tier); text-shadow: 2px 2px 0 #000; letter-spacing: 1px; }
+.tier-banner span { color: var(--text); font-size: 13px; }
+.tier-banner.tier-common { box-shadow: none; }
+.tier-banner.tier-divine { background: linear-gradient(180deg, #3a3010, #120a02); animation: activeGlow 1.4s ease-in-out infinite; }
+.tier-banner.tier-secret { background: radial-gradient(circle, #2a0040, #05000a); border-color: #ff1a3a; animation: activeGlow 1.4s ease-in-out infinite; }
+.tier-banner.tier-legendary, .tier-banner.tier-mythical { animation: activeGlow 1.6s ease-in-out infinite; }

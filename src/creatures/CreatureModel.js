@@ -1,6 +1,7 @@
 // Procedural low-poly Kackwurst models built from species shape data + mutations.
 import * as THREE from 'three';
-import { getSpecies } from './CreatureDatabase.js';
+import { getSpecies, rarityTier } from './CreatureDatabase.js';
+import { addRarityFx } from './RarityFx.js';
 import { MUTATIONS } from './MutationSystem.js';
 import { SKINS, ACCESSORIES } from './Cosmetics.js';
 import { mat, shinyMat, basicMat } from '../render/ps1.js';
@@ -984,5 +985,6 @@ export function buildCreatureModel(speciesId, opts = {}) {
       }
     },
   };
+  if (!silhouette && !opts.noAura) addRarityFx(group, rarityTier(species), info.height);
   return group;
 }

@@ -1,5 +1,5 @@
 // Panel: the evolution lab — evolve, feed, mutate and compare creatures.
-import { getSpecies } from '../creatures/CreatureDatabase.js';
+import { getSpecies, rarityTier, RARITY_TIERS } from '../creatures/CreatureDatabase.js';
 import { computeStats, displayName, xpForLevel, TRAITS } from '../creatures/Creature.js';
 import { getEvolutionOptions, evolve, feedCreature, applyMutagen, removeMutation} from '../creatures/EvolutionSystem.js';
 import { MUTATIONS, COMBOS, MAX_MUTATIONS } from '../creatures/MutationSystem.js';
@@ -83,7 +83,7 @@ export class EvolutionUI {
       <div class="lab-head">
         <img class="thumb" data-thumb="${creatureThumb(c)}">
         <div><b>${esc(displayName(c))}</b> · ${esc(sp.name)} · Lv ${c.level} <small>(${c.xp}/${xpForLevel(c.level)} XP)</small><br>
-        <span class="tag" style="background:${RARITIES[sp.rarity].color}">${RARITIES[sp.rarity].name}</span> <span class="tag" style="background:${ELEMENTS[sp.element].color}">${ELEMENTS[sp.element].name}</span>
+        <span class="tag" style="background:${RARITY_TIERS[rarityTier(sp)].color}">${RARITY_TIERS[rarityTier(sp)].name}</span> <span class="tag" style="background:${ELEMENTS[sp.element].color}">${ELEMENTS[sp.element].name}</span>
         ${c.mutations.map((m) => `<span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span>`).join(' ')}
         <div class="small muted">Gefüttert: ${Object.entries(c.fed).map(([e, n]) => `${ELEMENTS[e]?.name || e} ${n}`).join(' · ') || 'nichts'}</div></div>
       </div>

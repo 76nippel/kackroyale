@@ -6,10 +6,12 @@ import { Thumbnailer, creatureThumb } from './Thumbnailer.js';
 import { getTier } from '../fusion/FusionDatabase.js';
 import { BIOMES } from '../arena/ArenaBiomeDatabase.js';
 import { esc, el, statBar } from './dom.js';
-import { getSpecies, dexNumber } from '../creatures/CreatureDatabase.js';
+import { getSpecies, dexNumber, rarityTier, RARITY_TIERS } from '../creatures/CreatureDatabase.js';
 import { computeStats, displayName, TRAITS } from '../creatures/Creature.js';
 import { MUTATIONS } from '../creatures/MutationSystem.js';
 import { RARITIES, ELEMENTS, ITEMS } from '../inventory/FoodDatabase.js';
+import { SPECIALS } from '../game/CombatSystem.js';
+import { specialKeysFor } from '../game/Player.js';
 
 export class UI {
   constructor(game, root) {
@@ -48,9 +50,10 @@ export class UI {
     this.captionEl.classList.toggle('show', !!text);
   }
 
-  bigText(text) {
+  bigText(text, color = '') {
     const b = this.bigEl;
     b.textContent = text;
+    b.style.color = color;
     b.classList.remove('show');
     void b.offsetWidth;
     b.classList.add('show');
@@ -97,7 +100,7 @@ export class UI {
   creatureCard(c, extra = '') {
     const sp = getSpecies(c.speciesId);
     const st = computeStats(c);
-    const rar = RARITIES[sp.rarity];
+    const rar = RARITY_TIERS[rarityTier(sp)];
     return `
       <div class="ccard" style="--rar:${rar.color}">
         <img class="thumb big" data-thumb="${creatureThumb(c)}" alt="">
@@ -105,7 +108,7 @@ export class UI {
           <div class="ccard-title">${esc(displayName(c))} <small>${dexNumber(c.speciesId)}${displayName(c) !== sp.name ? ` · ${esc(sp.name)}` : ''}</small></div>
           ${c.fusionTier ? `<div class="small" style="color:${getTier(c.fusionTier).color}">⚛ ${getTier(c.fusionTier).name}${c.variant ? ` · Variante ${c.variant}` : ''}${c.fusionCount > 1 ? ` · ${c.fusionCount}× fusioniert` : ''}</div>` : ''}
           <div class="tags"><span class="tag" style="background:${rar.color}">${rar.name}</span><span class="tag" style="background:${ELEMENTS[sp.element].color}">${ELEMENTS[sp.element].name}</span><span class="tag">Stufe ${sp.stage}</span><span class="tag">Lv ${c.level}</span></div>
-          ${statBar('LP', st.hp, 600, '#e84a4a')}${statBar('ANG', st.atk, 110, '#ff9a2a')}${statBar('TEMPO', st.spd, 13, '#4ac8ff')}${statBar('GRÖSSE', st.size, 2.6, '#c8a050')}
+          ${statBar('LP', st.hp, 600, '#e84a4a')}${statBar('ANG', st.atk, 110, '#ff9a2a')}${statBar('TEMPO', st.spd, 13, '#4ac8ff')}${statBar('GRÖSSE', st.size, 3, '#c8a050')}
           <div class="tags">${c.mutations.map((m) => `<span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span>`).join('')}${c.traits.map((t) => `<span class="tag trait" title="${esc(TRAITS[t]?.desc)}">${esc(TRAITS[t]?.name || t)}</span>`).join('')}</div>
           <div class="abilities">${sp.abilities.map((a) => `<span>${esc(a)}</span>`).join(' · ')}</div>
           ${extra}
@@ -116,10 +119,15 @@ export class UI {
   // card shown right after production; auto-starts the arena
   showReveal(creature, isNew, onArena, onLobby) {
     const sp = getSpecies(creature.speciesId);
+    const tier = rarityTier(sp);
+    const T = RARITY_TIERS[tier];
     const o = this.overlayEl;
     o.innerHTML = `
       <div class="panel reveal">
-        <div class="reveal-head">${isNew ? '<span class="new">NEU ENTDECKT!</span>' : ''}<h2>${esc(sp.name)} wurde produziert!</h2><p>${esc(sp.description)}</p></div>
+        <div class="reveal-head">${isNew ? '<span class="new">NEU ENTDECKT!</span>' : ''}<h2>${esc(sp.name)} wurde produziert!</h2>
+          <div class="tier-banner tier-${tier}" style="--tier:${T.color}"><b>${T.name.toUpperCase()}</b><span>${T.de} · Größe: ${T.size}</span></div>
+          <p>${esc(sp.description)}</p>
+          <div class="small">Element: <b style="color:${ELEMENTS[sp.element].color}">${ELEMENTS[sp.element].name}</b> · Mutationen: ${creature.mutations.length ? creature.mutations.map((m) => `<b style="color:${MUTATIONS[m].color}">${MUTATIONS[m].name}</b>`).join(', ') : 'keine'} · Spezialfähigkeit: <b>${specialKeysFor(creature).map((k) => SPECIALS[k]?.name).filter(Boolean).join(' + ')}</b></div></div>
         ${this.creatureCard(creature)}
         <div class="row end">
           <button class="btn" data-r="lobby">Zur Lobby</button>

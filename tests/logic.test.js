@@ -236,3 +236,19 @@ test('kackdex filter/sort works on the real save.creatures', async () => {
   assert.ok(dexList(SPECIES_LIST, s, { rarity: 'divine' }).every(isDivine));
   assert.ok(dexList(SPECIES_LIST, s, { rarity: 'secret' }).length > 0);
 });
+
+test('creature size follows the rarity tier only (never overlaps between tiers)', async () => {
+  const { rarityTier, TIER_KEYS } = await import('../src/creatures/CreatureDatabase.js');
+  const range = {};
+  for (const sp of SPECIES_LIST) {
+    const t = rarityTier(sp);
+    for (const [lvl, bonus] of [[1, 0], [50, 1.2]]) {
+      const c = createCreature(1, sp.id); c.level = lvl; c.bonus.size = bonus;
+      const s = computeStats(c).size;
+      range[t] = [Math.min(range[t]?.[0] ?? 9, s), Math.max(range[t]?.[1] ?? 0, s)];
+    }
+  }
+  const present = TIER_KEYS.filter((k) => range[k]);
+  assert.ok(present.includes('divine') && present.includes('secret'));
+  for (let i = 1; i < present.length; i++) assert.ok(range[present[i]][0] > range[present[i - 1]][1], `${present[i]} bigger than ${present[i - 1]}`);
+});

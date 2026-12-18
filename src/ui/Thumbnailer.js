@@ -39,7 +39,7 @@ export class Thumbnailer {
     if (this.cache.has(k)) return this.cache.get(k);
     if (!this.init()) return '';
     const [skin, accessory, variant] = cos.split(',');
-    const model = buildCreatureModel(speciesId, { mutations, silhouette, skin: skin || null, accessory: accessory || null, variant: +variant || 0 });
+    const model = buildCreatureModel(speciesId, { mutations, silhouette, skin: skin || null, accessory: accessory || null, variant: +variant || 0, noAura: true });
     model.userData.update(0.5, 0);
     const box = new THREE.Box3().setFromObject(model);
     const size = box.getSize(new THREE.Vector3());

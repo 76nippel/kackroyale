@@ -58,6 +58,8 @@ export class Arena {
     this.cam = new ThirdPersonCamera(game.aspect, this.bounds);
     this.cam.ceiling = (x, z) => this.env.ceilingAt(x, z) - 0.8;
     this.cam.target.set(0, 0, 8);
+    // big (rare) creatures: camera further back so they never fill the screen
+    this.cam.dist = 7.5 + Math.max(0, this.player.size - 1) * 2.6;
     this.camera = this.cam.camera;
     this.run = { kills: 0, bossKills: 0, items: {}, itemCount: 0, currency: 0, score: 0, xp: 0, wave: 0, secretFound: false, chestOpened: false, startTime: 0, crystals: 0, eliteKills: 0, events: 0, mult: 1, mainBossKilled: false, secretCrystals: 0 };
     this.waveState = 'break';
@@ -140,7 +142,8 @@ export class Arena {
 
     // pillars
     const pillarMat = mat('#ffffff', { map: repeatTex(this.kit.tex.brick, 1, 1) });
-    for (const [px, pz] of [[-12, -12], [12, -12], [-12, 12], [12, 12], [-23, 0], [23, 0], [0, -21], [0, 23]]) {
+    // only four pillars, pushed to the edges: the middle stays open for fights and bosses
+    for (const [px, pz] of [[-25, -16], [25, -16], [-25, 16], [25, 16]]) {
       this.addBox(px, 2, pz, 2.4, 4, 2.4, pillarMat);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(3, 0.4, 3), this.kit.mats.metal);
       cap.position.set(px, 4.2, pz);
@@ -149,7 +152,7 @@ export class Arena {
 
     // slime pools
     const slimeMat = mat(B.pool.color, { emissive: new THREE.Color(B.pool.emissive), transparent: true, opacity: 0.85 });
-    for (const [x, z, r] of [[-6, -6, 2.6], [18, 14, 3], [-20, -18, 3.2], [8, 22, 2.3], [24, -20, 2.7], [-24, 20, 2.9]]) {
+    for (const [x, z, r] of [[18, 14, 3], [-20, -18, 3.2], [24, -22, 2.7], [-24, 22, 2.9]]) {
       const pool = new THREE.Mesh(new THREE.CircleGeometry(r, 12), slimeMat);
       pool.rotation.x = -Math.PI / 2;
       pool.position.set(x, 0.02, z);
@@ -159,7 +162,7 @@ export class Arena {
 
     // spike traps
     const plateMat = () => mat('#5a5a5a', { emissive: new THREE.Color('#000000') });
-    [[6, -14], [-14, 6], [16, 4], [-4, 16]].forEach(([x, z], i) => {
+    [[14, -10], [-14, 8]].forEach(([x, z], i) => {
       const plate = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 3), plateMat());
       plate.position.set(x, 0.05, z);
       s.add(plate);
@@ -709,7 +712,7 @@ export class Arena {
     this.run.startTime += dt;
 
     this.player.update(dt, input, this.cam);
-    this.cam.update(dt, new THREE.Vector3(this.player.pos.x, this.player.y * 0.6, this.player.pos.z), input, this.save.settings);
+    this.cam.update(dt, new THREE.Vector3(this.player.pos.x, this.player.y * 0.6 + Math.max(0, this.player.size - 1) * 0.6, this.player.pos.z), input, this.save.settings);
     for (const e of [...this.enemies]) {
       if (!e.dead) {
         e.update(dt);

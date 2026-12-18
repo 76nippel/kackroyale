@@ -1,5 +1,5 @@
 // Owned creature instances: creation, stats, XP and levels.
-import { getSpecies } from './CreatureDatabase.js';
+import { getSpecies, rarityTier, RARITY_TIERS } from './CreatureDatabase.js';
 import { mutationStatMultiplier } from './MutationSystem.js';
 
 export const MAX_LEVEL = 50;
@@ -73,7 +73,8 @@ export function computeStats(c) {
   const hp = (s.base.hp * lvl + c.bonus.hp) * mutationStatMultiplier(c.mutations, 'hp') * traitMod(c, 'hp');
   const atk = (s.base.atk * lvl + c.bonus.atk) * mutationStatMultiplier(c.mutations, 'atk') * traitMod(c, 'atk');
   const spd = (s.base.spd + c.bonus.spd * 0.25) * mutationStatMultiplier(c.mutations, 'spd') * traitMod(c, 'spd');
-  const size = Math.min(2.6, s.base.size + c.bonus.size + (c.level - 1) * 0.006);
+  // size comes from the rarity tier; food bonus and level add at most 0.2, less than the gap between tiers
+  const size = RARITY_TIERS[rarityTier(s)].scale + Math.min(0.1, Math.max(0, c.bonus.size) * 0.08) + Math.min(0.1, (c.level - 1) * 0.002);
   return { hp: Math.round(hp), atk: Math.round(atk), spd: +Math.min(13, spd).toFixed(2), size: +size.toFixed(2) };
 }
 

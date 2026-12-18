@@ -321,7 +321,7 @@ export class SewerEnvironment {
       this.add(pud);
     }
     for (const [x, z] of [[-30, -30], [30, 30], [-30, 12], [30, -6], [-14, 30], [14, -30]]) this.add(k.rubble(x, z, 6));
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 8; i++) {
       const p = this.floorSpot();
       const t = k.trash(i);
       t.position.set(p.x, 0.12, p.z);
@@ -397,7 +397,7 @@ export class SewerEnvironment {
   }
 
   prop_trash() {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 6; i++) {
       const p = this.floorSpot();
       const t = this.kit.trash(i + 1);
       t.position.set(p.x, 0.12, p.z);
@@ -484,7 +484,7 @@ export class SewerEnvironment {
   prop_ruins() {
     const k = this.kit;
     const stone = mat(this.style.brick);
-    for (const [x, z, h] of [[-18, 20, 3.4], [20, -20, 2.2], [-26, -10, 4], [26, 10, 1.6], [-8, -26, 2.8], [8, 28, 3.6]]) {
+    for (const [x, z, h] of [[-28, -10, 4], [28, 8, 1.6], [-20, 28.5, 3.4], [20, -28.5, 2.2]]) {
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, h, 8), stone);
       col.position.set(x, h / 2, z);
       this.add(col);
@@ -497,9 +497,9 @@ export class SewerEnvironment {
     // a fallen column
     const fallen = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, 4, 8), stone);
     fallen.rotation.z = Math.PI / 2;
-    fallen.position.set(-4, 0.6, 20);
+    fallen.position.set(-8, 0.6, 30);
     this.add(fallen);
-    this.a.colliders.push({ minX: -6, maxX: -2, minZ: 19.4, maxZ: 20.6 });
+    this.a.colliders.push({ minX: -10, maxX: -6, minZ: 29.4, maxZ: 30.6 });
   }
 
   prop_vines() {

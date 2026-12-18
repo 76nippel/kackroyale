@@ -139,7 +139,8 @@ export class ArenaHazards {
   buildBreakables() {
     const barrelMat = mat('#c41a1a');
     const stripeMat = mat('#ffd23f');
-    for (const [x, z] of [[-8, 4], [10, 10], [-18, -10], [20, 22], [6, -26], [-26, -24]]) {
+    // few breakables, close to the walls, so they never clog the fighting area
+    for (const [x, z] of [[-27, -26], [27, 24], [27, -6]]) {
       const g = new THREE.Group();
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.3, 8), barrelMat);
       body.position.y = 0.65;
@@ -159,7 +160,7 @@ export class ArenaHazards {
       ctx.strokeStyle = '#5a3a1a'; ctx.lineWidth = 3; ctx.strokeRect(1, 1, sz - 2, sz - 2);
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(sz, sz); ctx.stroke();
     });
-    for (const [x, z] of [[26, 6], [-26, -6], [4, 28], [-12, -26], [16, -6], [-16, 18], [28, -28]]) {
+    for (const [x, z] of [[-27, -6], [28, -28], [-28, 28], [12, 28]]) {
       const box = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 1.3), mat('#ffffff', { map: crateTex }));
       box.position.set(x, 0.65, z);
       box.rotation.y = Math.random();

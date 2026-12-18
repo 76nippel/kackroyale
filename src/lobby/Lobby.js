@@ -7,7 +7,7 @@ import { buildHuman } from './HumanModel.js';
 import { buildCreatureModel } from '../creatures/CreatureModel.js';
 import { computeStats, modelOpts } from '../creatures/Creature.js';
 import { MUTATIONS } from '../creatures/MutationSystem.js';
-import { getSpecies } from '../creatures/CreatureDatabase.js';
+import { getSpecies, rarityTier, RARITY_TIERS } from '../creatures/CreatureDatabase.js';
 import { ProductionAnimation } from './ProductionAnimation.js';
 import { FusionAnimation } from '../fusion/FusionAnimation.js';
 
@@ -335,7 +335,7 @@ export class Lobby {
       }
     });
     const sp = getSpecies(speciesId);
-    m.scale.setScalar(0.75 * sp.base.size);
+    m.scale.setScalar(0.75 * RARITY_TIERS[rarityTier(sp)].scale);
     m.position.set(PREVIEW_POS.x, 0.4, PREVIEW_POS.z);
     m.userData.previewLabel = label;
     this.scene.add(m);

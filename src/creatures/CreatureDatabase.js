@@ -229,3 +229,23 @@ export function dexNumber(id) {
 export function evolvesFrom(id) {
   return LIST.filter((s) => s.evolutions.some((ev) => ev.to === id)).map((s) => s.id);
 }
+
+// Visible rarity tier of a species: the six item rarities plus two creature-only tiers.
+// Divine = mythical final forms (stage 4); Secret = secret species. scale drives the creature size.
+export const RARITY_TIERS = {
+  common:    { name: 'Common',    de: 'Gewöhnlich',   color: '#8a8a74', scale: 0.7,  size: 'sehr klein' },
+  uncommon:  { name: 'Uncommon',  de: 'Ungewöhnlich', color: '#6fd35a', scale: 0.95, size: 'etwas größer' },
+  rare:      { name: 'Rare',      de: 'Selten',       color: '#4aa8ff', scale: 1.2,  size: 'deutlich größer' },
+  epic:      { name: 'Epic',      de: 'Episch',       color: '#c46bff', scale: 1.45, size: 'groß' },
+  legendary: { name: 'Legendary', de: 'Legendär',     color: '#ffb52e', scale: 1.75, size: 'sehr groß' },
+  mythical:  { name: 'Mythical',  de: 'Mythisch',     color: '#ff4f6d', scale: 2.05, size: 'riesig' },
+  divine:    { name: 'Divine',    de: 'Göttlich',     color: '#fff3a0', scale: 2.4,  size: 'extrem riesig' },
+  secret:    { name: 'Secret',    de: 'Geheim',       color: '#8a2aff', scale: 2.8,  size: 'außergewöhnlich gigantisch' },
+};
+export const TIER_KEYS = Object.keys(RARITY_TIERS);
+export const isDivine = (sp) => sp.rarity === 'mythical' && sp.stage >= 4 && !sp.secret;
+export function rarityTier(speciesOrId) {
+  const sp = typeof speciesOrId === 'string' ? SPECIES[speciesOrId] : speciesOrId;
+  if (!sp) return 'common';
+  return sp.secret ? 'secret' : isDivine(sp) ? 'divine' : sp.rarity;
+}

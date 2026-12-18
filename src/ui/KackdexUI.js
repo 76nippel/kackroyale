@@ -1,9 +1,9 @@
 // Panel: the Kackdex — every species, silhouettes for undiscovered ones — and the place where the player
 // picks the arena creature. It works on the real save.creatures: the pick is save.activeCreature,
 // which Game.startArena hands to Arena/Player (model, stats, mutations, skins, specials).
-import { SPECIES_LIST, getSpecies, dexNumber, evolvesFrom } from '../creatures/CreatureDatabase.js';
+import { SPECIES_LIST, getSpecies, dexNumber, evolvesFrom, isDivine, rarityTier, RARITY_TIERS } from '../creatures/CreatureDatabase.js';
 import { isDiscovered, dexProgress } from '../creatures/Kackdex.js';
-import { RARITIES, ELEMENTS, ITEMS } from '../inventory/FoodDatabase.js';
+import { ELEMENTS, ITEMS } from '../inventory/FoodDatabase.js';
 import { MUTATIONS, COMBOS } from '../creatures/MutationSystem.js';
 import { SPECIALS } from '../game/CombatSystem.js';
 import { RECIPES, getTier } from '../fusion/FusionDatabase.js';
@@ -13,9 +13,8 @@ import { computeStats, displayName, MAX_LEVEL } from '../creatures/Creature.js';
 import { SKINS, ACCESSORIES } from '../creatures/Cosmetics.js';
 import { specialKeysFor } from '../game/Player.js';
 
-// "Divine" is not a rarity of its own: the mythical final forms (stage 4) count as divine.
-export const isDivine = (sp) => sp.rarity === 'mythical' && sp.stage >= 4 && !sp.secret;
-const RARITY_FILTERS = [['all', 'Alle'], ...Object.entries(RARITIES).map(([k, r]) => [k, r.name]), ['divine', 'Divine'], ['secret', 'Secret']];
+export { isDivine };
+const RARITY_FILTERS = [['all', 'Alle'], ...Object.entries(RARITY_TIERS).map(([k, r]) => [k, r.name])];
 const SORTS = [['dex', 'Nr.'], ['level', 'Level'], ['atk', 'Angriff']];
 
 // filtering and sorting of species for the grid (pure, tested)
@@ -25,7 +24,7 @@ export function dexList(species, save, f) {
   const q = (f.search || '').trim().toLowerCase();
   const list = species.filter((sp) => {
     const found = isDiscovered(save, sp.id);
-    if (f.rarity === 'divine' ? !isDivine(sp) : f.rarity === 'secret' ? !sp.secret : f.rarity && f.rarity !== 'all' && sp.rarity !== f.rarity) return false;
+    if (f.rarity && f.rarity !== 'all' && rarityTier(sp) !== f.rarity) return false;
     if (f.element && sp.element !== f.element) return false;
     if (f.mutation && !owned(sp.id).some((c) => c.mutations.includes(f.mutation))) return false;
     if (q) {
@@ -90,7 +89,7 @@ export class KackdexUI {
   creatureDetail(c) {
     const save = this.game.save;
     const sp = getSpecies(c.speciesId);
-    const rar = RARITIES[sp.rarity];
+    const rar = RARITY_TIERS[rarityTier(sp)];
     const st = computeStats(c);
     const active = c.uid === save.activeCreature;
     const own = this.ownedOf(sp.id);
@@ -99,7 +98,7 @@ export class KackdexUI {
       <div class="detail arena-pick ${active ? 'is-active' : ''}" style="--rar:${rar.color}">
         ${active ? '<div class="active-badge">★ AKTIVE ARENA-KREATUR</div>' : ''}
         <div class="detail-head"><img class="thumb big" data-thumb="${creatureThumb(c)}"><div><b>${esc(displayName(c))}</b> <small>${dexNumber(sp.id)}${displayName(c) !== sp.name ? ` · ${esc(sp.name)}` : ''}</small><br>
-          <span class="tag" style="background:${rar.color}">${rar.name}</span> <span class="tag" style="background:${ELEMENTS[sp.element].color}">${ELEMENTS[sp.element].name}</span> <span class="tag">Lv ${c.level}${c.level >= MAX_LEVEL ? ' MAX' : ''}</span> <span class="tag">Evolutionsstufe ${sp.stage}</span>${isDivine(sp) ? ' <span class="tag divine">Divine</span>' : ''}${sp.secret ? ' <span class="tag mut">Secret</span>' : ''}${c.fusionTier ? ` <span class="tag" style="background:${getTier(c.fusionTier).color}">⚛ ${getTier(c.fusionTier).name}</span>` : ''}</div></div>
+          <span class="tag" style="background:${rar.color}">${rar.name}</span> <span class="tag" style="background:${ELEMENTS[sp.element].color}">${ELEMENTS[sp.element].name}</span> <span class="tag">Lv ${c.level}${c.level >= MAX_LEVEL ? ' MAX' : ''}</span> <span class="tag">Evolutionsstufe ${sp.stage}</span> <span class="tag">Größe: ${RARITY_TIERS[rarityTier(sp)].size}</span>${c.fusionTier ? ` <span class="tag" style="background:${getTier(c.fusionTier).color}">⚛ ${getTier(c.fusionTier).name}</span>` : ''}</div></div>
         ${statBar('LP', st.hp, 600, '#e84a4a')}${statBar('ANG', st.atk, 110, '#ff9a2a')}${statBar('TEMPO', st.spd, 13, '#4ac8ff')}
         <div class="small">LP ${Math.round(st.hp)} · Angriff ${Math.round(st.atk)} · Tempo ${st.spd.toFixed(1)} · Größe ${st.size.toFixed(2)}</div>
         <div class="small">Mutationen: ${c.mutations.length ? c.mutations.map((m) => `<span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span>`).join(' ') : '<span class="muted">keine</span>'}</div>
@@ -122,7 +121,7 @@ export class KackdexUI {
       const found = isDiscovered(save, sp.id);
       const own = found ? this.ownedOf(sp.id) : [];
       const isAct = act?.speciesId === sp.id;
-      return `<button class="dex-entry ${found ? '' : 'unknown'} ${own.length ? 'owned' : ''} ${isAct ? 'active' : ''} ${sp.id === this.selected ? 'sel' : ''}" data-sp="${sp.id}" style="--rar:${found ? RARITIES[sp.rarity].color : '#333'}">
+      return `<button class="dex-entry ${found ? '' : 'unknown'} ${own.length ? 'owned' : ''} ${isAct ? 'active' : ''} ${sp.id === this.selected ? 'sel' : ''}" data-sp="${sp.id}" style="--rar:${found ? RARITY_TIERS[rarityTier(sp)].color : '#333'}">
         ${isAct ? '<i class="act-star" title="Aktive Arena-Kreatur">★</i>' : ''}
         <img class="thumb" data-thumb="${isAct ? creatureThumb(act) : thumbAttr(sp.id, [], !found)}" alt=""><small>${dexNumber(sp.id)}${own.length ? ` · Lv ${own[0].level}` : ''}</small><span>${found ? esc(sp.name) : '???'}</span>${own.length > 1 ? `<em>×${own.length}</em>` : ''}</button>`;
     }).join('');
@@ -132,7 +131,7 @@ export class KackdexUI {
     const f = this.filter;
     const opt = (v, label, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
     return `<div class="dex-filters">
-      <div class="chips">${RARITY_FILTERS.map(([k, n]) => `<button class="chip ${f.rarity === k ? 'on' : ''}" data-rar="${k}" style="--rar:${RARITIES[k]?.color || (k === 'divine' ? '#fff3a0' : k === 'secret' ? '#ff3a5a' : '#c8a050')}"${k === 'divine' ? ' title="Mythische Endstufen (Evolutionsstufe 4)"' : ''}>${n}</button>`).join('')}</div>
+      <div class="chips">${RARITY_FILTERS.map(([k, n]) => `<button class="chip ${f.rarity === k ? 'on' : ''}" data-rar="${k}" style="--rar:${RARITY_TIERS[k]?.color || '#c8a050'}"${k === 'divine' ? ' title="Mythische Endstufen (Evolutionsstufe 4)"' : ''}>${n}</button>`).join('')}</div>
       <div class="row">
         <input type="search" class="mini" data-f="search" placeholder="🔍 Name suchen…" value="${esc(f.search)}">
         <select class="mini" data-f="element">${opt('', 'Alle Elemente', f.element)}${Object.entries(ELEMENTS).map(([k, e]) => opt(k, `${e.icon} ${e.name}`, f.element)).join('')}</select>
@@ -205,7 +204,7 @@ export class KackdexUI {
         <p class="muted">Hinweis: ${from.length ? `Entwickelt sich aus ${esc(from.join(' / '))}.` : recipe ? 'Entsteht durch ein geheimes Fusionsrezept im Fusionslabor.' : sp.secret ? 'GEHEIME KREATUR – nur durch seltene Fusionen erreichbar.' : sp.dual ? 'Spezialform aus zwei Mutationen – Fusion oder Mutationslabor.' : combo ? 'Entsteht durch eine geheime Mutationskombination.' : sp.stage === 1 ? `Wird aus ${ELEMENTS[sp.element].name}-lastigem Essen produziert.` : 'Eine Weiterentwicklung einer anderen Art.'}</p></div>`;
     }
     const entry = save.kackdex.discovered[sp.id];
-    const rar = RARITIES[sp.rarity];
+    const rar = RARITY_TIERS[rarityTier(sp)];
     const evo = sp.evolutions.map((ev) => {
       const t = getSpecies(ev.to);
       const items = Object.entries(ev.items).map(([id, n]) => `${n}× ${ITEMS[id].icon}`).join(' ');

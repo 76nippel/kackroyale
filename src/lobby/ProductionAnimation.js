@@ -4,6 +4,7 @@ import { emojiSprite, easeInOut, easeOutBack, lerp } from '../render/ps1.js';
 import { getItem } from '../inventory/FoodDatabase.js';
 import { buildCreatureModel } from '../creatures/CreatureModel.js';
 import { computeStats, modelOpts } from '../creatures/Creature.js';
+import { rarityTier, RARITY_TIERS, TIER_KEYS } from '../creatures/CreatureDatabase.js';
 
 const GREEN = new THREE.Color('#8ac83a');
 const RED = new THREE.Color('#e83a2a');
@@ -115,25 +116,56 @@ export class ProductionAnimation {
     for (const e of ud.eyes) e.scale.setScalar(1);
     human.position.x = 0;
 
-    // 6) creature pops out of the toilet
+    // 6) creature pops out of the toilet; its size (and effects) come from the rarity it rolled
     const c = this.creature;
+    const tier = rarityTier(c.speciesId);
+    const T = RARITY_TIERS[tier];
+    const rank = TIER_KEYS.indexOf(tier); // 0 common … 7 secret
     const model = buildCreatureModel(c.speciesId, modelOpts(c));
-    const finalScale = 0.6 * computeStats(c).size;
+    const size = computeStats(c).size;
+    const finalScale = 0.6 * size;
     L.scene.add(model);
     L.producedModel = model;
-    const landing = new THREE.Vector3(0, baseY, 1.9);
+    const landing = new THREE.Vector3(0.4 * size, baseY, 1.5 + size * 0.85); // big ones land further out, clear of the toilet
     const bellyFrom = ud.bellyBase.clone();
-    await tw.add(1.1, (t) => {
+    // bigger poops need the camera further back
+    L.camGoal.dist = 4.2 + size * 1.1;
+    L.camGoal.target.set(0, 1 + size * 0.35, 1);
+    await tw.add(1.1 + rank * 0.08, (t) => {
       model.position.lerpVectors(bowl, landing, t);
-      model.position.y += Math.sin(t * Math.PI) * 3.2;
+      model.position.y += Math.sin(t * Math.PI) * (3.2 + rank * 0.3);
       model.rotation.y = t * Math.PI * 4;
-      model.scale.setScalar(finalScale * Math.min(1, 0.2 + t * 1.2));
+      model.scale.setScalar(finalScale * Math.min(1, 0.15 + t * 1.15));
       ud.bellyBase.lerpVectors(bellyFrom, bellyStart, easeInOut(t));
     });
     model.rotation.y = 0;
     model.userData.squash = 1;
     audio.play('squish');
-    L.particles.emit(landing, { count: 60, color: ['#ffd23f', '#ff4fa0', '#4fd0ff', '#7cff4f'], speed: 6, up: 1.5, life: 1.5, size: 0.14, gravity: 7 });
+    L.shake = 0.4 + rank * 0.25;
+    L.particles.emit(landing, { count: 60 + rank * 25, color: [T.color, '#ffffff', '#7a4a21'], speed: 5 + rank, up: 1.5, life: 1.5, size: 0.14 + rank * 0.02, gravity: 7 });
+
+    // 6b) the rarity, right away: name in its colour, then a win sequence for epic and better
+    ui.bigText(T.name.toUpperCase() + (rank >= 4 ? '!!!' : rank >= 2 ? '!' : ''), T.color);
+    ui.caption(`${T.de} · Größe: ${T.size}`);
+    audio.play(rank >= 4 ? 'fusionLegendary' : rank >= 2 ? 'fusionSuccess' : 'coin');
+    if (rank >= 3) {
+      ui.flash(T.color, 0.6);
+      if (tier === 'secret') audio.play('bossRoar');
+      if (rank >= 5) audio.play('bossDefeated');
+      // camera swoops once around the new poop while it glows in its colour
+      const yaw0 = L.camGoal.yaw;
+      const turns = rank >= 5 ? 1 : 0.5;
+      await tw.add(1.6 + rank * 0.15, (t, dt) => {
+        L.camGoal.yaw = yaw0 + easeInOut(t) * Math.PI * 2 * turns;
+        L.camGoal.pitch = 0.12 + Math.sin(t * Math.PI) * 0.25;
+        if (Math.random() < dt * (6 + rank * 3)) {
+          L.particles.emit(landing.clone().setY(baseY + size * 0.6), { count: 6 + rank * 2, color: [T.color, '#ffffff'], speed: 3 + rank * 0.5, up: 1, life: 1.2, size: 0.12, gravity: -0.5, radius: size * 0.5 });
+        }
+      });
+      L.camGoal.yaw = yaw0;
+    } else {
+      await tw.add(0.9, () => {});
+    }
     ui.caption('');
 
     // 7) human stands up, toilet sinks
@@ -145,6 +177,6 @@ export class ProductionAnimation {
     });
     toilet.visible = false;
     ud.lockArms = false;
-    L.camGoal.dist = 4.6;
+    L.camGoal.dist = 4.6 + size * 0.8;
   }
 }

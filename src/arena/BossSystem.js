@@ -136,7 +136,7 @@ export const NEW_BOSS_BUILDERS = {
   },
   salmonellen_satan() {
     const g = new THREE.Group();
-    const m = buildCreatureModel('salmonellen_satan', { mutations: ['salmonellen'] });
+    const m = buildCreatureModel('salmonellen_satan', { mutations: ['salmonellen'], noAura: true });
     m.scale.setScalar(3.2);
     g.add(m);
     for (const s of [-1, 1]) {
@@ -157,7 +157,7 @@ export const NEW_BOSS_BUILDERS = {
   },
   haemorrhoiden_colossus() {
     const g = new THREE.Group();
-    const m = buildCreatureModel('schwellkoenig', { mutations: ['haemorrhoiden'] });
+    const m = buildCreatureModel('schwellkoenig', { mutations: ['haemorrhoiden'], noAura: true });
     m.scale.setScalar(3.6);
     g.add(m);
     // extra throbbing swellings
