@@ -1,0 +1,238 @@
+// Game orchestrator: renderer, main loop, mode switching and the core gameplay cycle.
+import * as THREE from 'three';
+import { SaveSystem } from '../systems/SaveSystem.js';
+import { AudioSystem } from '../systems/Audio.js';
+import { checkAchievements, recordHighscore } from '../systems/ProgressionSystem.js';
+import { Inventory } from '../inventory/Inventory.js';
+import { Lobby } from '../lobby/Lobby.js';
+import { computeProduction } from '../lobby/FeedingSystem.js';
+import { createCreature, addXp, displayName } from '../creatures/Creature.js';
+import { registerCreature, updateBestLevel } from '../creatures/Kackdex.js';
+import { Arena } from './Arena.js';
+import { Input } from './Input.js';
+import { UI } from '../ui/UI.js';
+import { esc } from '../ui/dom.js';
+import { disposeObject } from '../render/ps1.js';
+
+export class Game {
+  constructor(root) {
+    this.root = root;
+    this.saveSystem = new SaveSystem();
+    this.save = this.saveSystem.load();
+    this.inventory = new Inventory(this.save);
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.domElement.className = 'game-canvas';
+    root.appendChild(this.renderer.domElement);
+    this.audio = new AudioSystem(this.save.settings);
+    this.input = new Input(this.renderer.domElement);
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.mode = 'menu';
+    this.ui = new UI(this, root);
+    this.lobby = new Lobby(this);
+    this.arena = null;
+    this.timer = new THREE.Timer();
+    this.saveTimer = null;
+    window.addEventListener('resize', () => this.resize());
+    // audio needs a user gesture
+    window.addEventListener('pointerdown', () => this.audio.unlock(), { once: false });
+    window.addEventListener('keydown', () => this.audio.unlock());
+    this.renderer.domElement.addEventListener('click', () => {
+      if (this.mode === 'arena' && this.arena && !this.arena.paused && !this.arena.over && !this.input.locked) this.input.requestLock();
+    });
+    window.addEventListener('beforeunload', () => this.persist(true));
+    this.applySettings();
+    this.resize();
+  }
+
+  get aspect() {
+    return this.width / this.height;
+  }
+
+  start() {
+    this.goMenu();
+    this.renderer.setAnimationLoop((t) => this.frame(t));
+  }
+
+  // ---------- persistence ----------
+  persist(silent = false) {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    const unlocked = checkAchievements(this.save);
+    this.saveSystem.save(this.save);
+    if (!silent) for (const a of unlocked) {
+      this.ui.toast(`🏆 Erfolg freigeschaltet: <b>${esc(a.name)}</b><br><small>${esc(a.desc)}</small>`, 'ach');
+      this.audio.play('levelup');
+    }
+    return unlocked;
+  }
+
+  persistSoon() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.persist(), 400);
+  }
+
+  replaceSave(data) {
+    this.save = data;
+    this.inventory = new Inventory(data);
+    this.audio.settings = data.settings;
+    this.saveSystem.save(data);
+    this.applySettings();
+    this.lobby.setHuman(data.human);
+    this.lobby.setActiveCreature(this.activeCreature());
+    this.ui.lobby.feed = [];
+    this.ui.lobby.labUid = null;
+    this.ui.lobby.refresh();
+  }
+
+  applySettings() {
+    const st = this.save.settings;
+    this.renderer.setPixelRatio(st.pixel ? 0.5 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.domElement.classList.toggle('pixel', st.pixel);
+    this.renderer.setSize(this.width, this.height);
+    this.audio.applyVolume();
+  }
+
+  activeCreature() {
+    return this.save.creatures.find((c) => c.uid === this.save.activeCreature) || null;
+  }
+
+  // ---------- modes ----------
+  goMenu() {
+    this.mode = 'menu';
+    this.input.enabled = false;
+    this.ui.showScreen('menu');
+    this.ui.menu.refresh();
+    this.lobby.setPreset('menu', true);
+    this.lobby.setActiveCreature(this.activeCreature());
+    this.audio.music('lobby');
+  }
+
+  goLobby(tab) {
+    this.mode = 'lobby';
+    this.input.enabled = false;
+    this.clearProduced();
+    this.ui.showScreen('lobby');
+    this.lobby.setActiveCreature(this.activeCreature());
+    // first visit: if the player is out of food and creatures, mom brings some
+    if (!this.save.creatures.length && !this.inventory.list({ category: 'food' }).length) {
+      this.inventory.add('normales_essen', 3);
+      this.ui.toast('Mama hat dir 3× Normales Essen gebracht. Iss was, Junge!');
+      this.persist();
+    }
+    this.ui.lobby.open(tab || this.ui.lobby.tab);
+    this.audio.music('lobby');
+    if (!this.save.tutorialSeen) {
+      this.save.tutorialSeen = true;
+      this.persist();
+      this.ui.menu.showHelp();
+    }
+  }
+
+  clearProduced() {
+    const m = this.lobby.producedModel;
+    if (m) {
+      m.removeFromParent();
+      disposeObject(m);
+      this.lobby.producedModel = null;
+    }
+  }
+
+  // Core loop step 2+3: feed the human and produce a Kackwurst
+  async produce(foodIds) {
+    if (this.mode !== 'lobby' || this.lobby.busy) return;
+    const counts = {};
+    for (const id of foodIds) counts[id] = (counts[id] || 0) + 1;
+    if (!this.inventory.removeAll(counts)) {
+      this.audio.play('deny');
+      this.ui.toast('Dir fehlt etwas von dem Essen.');
+      return;
+    }
+    const res = computeProduction(foodIds);
+    const c = createCreature(this.save.nextUid++, res.speciesId, { mutations: res.mutations, traits: res.traits, bonus: res.bonus, fed: res.fed });
+    this.save.creatures.push(c);
+    this.save.activeCreature = c.uid;
+    const isNew = registerCreature(this.save, c);
+    this.save.stats.produced++;
+    this.persist();
+
+    this.mode = 'production';
+    this.ui.showScreen('none');
+    await this.lobby.playProduction(foodIds, c);
+    this.ui.showReveal(c, isNew, () => this.startArena(c.uid), () => this.goLobby('kollektion'));
+    if (isNew) this.audio.play('rarePickup');
+  }
+
+  // Core loop step 4: fight in the arena
+  startArena(uid) {
+    const c = this.save.creatures.find((x) => x.uid === uid);
+    if (!c) return;
+    this.save.activeCreature = uid;
+    this.clearProduced();
+    this.ui.showScreen('none');
+    this.ui.closeModal();
+    this.mode = 'arena';
+    this.input.reset();
+    this.input.enabled = true;
+    this.arena = new Arena(this, c);
+    this.arena.resize(this.width, this.height);
+    this.input.requestLock();
+  }
+
+  // Core loop step 5-7: bring loot back to the lobby
+  finishArena(res) {
+    const save = this.save;
+    for (const [id, n] of Object.entries(res.items)) this.inventory.add(id, n);
+    save.currency += res.currency;
+    const c = save.creatures.find((x) => x.uid === res.creatureUid);
+    let levelUps = 0;
+    if (c) {
+      levelUps = addXp(c, res.xp);
+      updateBestLevel(save, c);
+    }
+    const st = save.stats;
+    st.runs++;
+    st.kills += res.kills;
+    st.bossKills += res.bossKills;
+    st.itemsCollected += res.itemCount;
+    st.bestWave = Math.max(st.bestWave, res.wave);
+    st.playTime += res.time;
+    if (res.secretFound) st.secretsFound++;
+    const rank = res.score > 0 ? recordHighscore(save, { score: res.score, wave: res.wave, kills: res.kills, species: c?.speciesId || '?' }) : 0;
+    const achievements = this.persist(true);
+
+    this.input.enabled = false;
+    this.input.releaseLock();
+    this.arena.dispose();
+    this.arena = null;
+    this.mode = 'results';
+    this.lobby.setPreset('collection', true);
+    this.lobby.setActiveCreature(c);
+    this.audio.music('lobby');
+    if (levelUps) this.audio.play('levelup');
+    this.ui.showResults(res, { rank, levelUps, level: c?.level, name: c ? displayName(c) : '', achievements }, () => this.goLobby('kollektion'));
+  }
+
+  // ---------- loop ----------
+  frame(timestamp) {
+    this.timer.update(timestamp);
+    const dt = Math.min(0.05, this.timer.getDelta());
+    if (this.mode === 'arena' && this.arena) {
+      this.arena.update(dt);
+      this.renderer.render(this.arena.scene, this.arena.camera);
+      if (this.arena.result) this.finishArena(this.arena.result);
+    } else {
+      this.lobby.update(dt);
+      this.renderer.render(this.lobby.scene, this.lobby.camera);
+    }
+  }
+
+  resize() {
+    this.width = window.innerWidth;
+    this.height = window.innerHeight;
+    this.renderer.setSize(this.width, this.height);
+    this.lobby.resize(this.width, this.height);
+    if (this.arena) this.arena.resize(this.width, this.height);
+  }
+}

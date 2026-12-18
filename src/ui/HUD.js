@@ -1,0 +1,166 @@
+// In-arena heads-up display (DOM overlay).
+import { RARITIES } from '../inventory/FoodDatabase.js';
+import { getSpecies } from '../creatures/CreatureDatabase.js';
+import { displayName } from '../creatures/Creature.js';
+import { esc } from './dom.js';
+
+export class HUD {
+  constructor(ui) {
+    this.ui = ui;
+    this.el = document.createElement('div');
+    this.el.className = 'hud hidden';
+    this.el.innerHTML = `
+      <div class="hud-top">
+        <div class="hud-stat"><span>WELLE</span><b data-h="wave">0</b></div>
+        <div class="hud-stat"><span>PUNKTE</span><b data-h="score">0</b></div>
+        <div class="hud-stat"><span>KILLS</span><b data-h="kills">0</b></div>
+        <div class="hud-stat"><span>🧻</span><b data-h="cur">0</b></div>
+        <div class="hud-stat"><span>BEUTE</span><b data-h="items">0</b></div>
+        <div class="hud-stat"><span>ZEIT</span><b data-h="time">0:00</b></div>
+      </div>
+      <div class="hud-boss hidden"><div class="hud-boss-name"></div><div class="bar boss"><i></i></div></div>
+      <div class="hud-banner"><h2></h2><p></p></div>
+      <div class="hud-hint hidden"></div>
+      <div class="hud-loot"></div>
+      <div class="hud-cross">+</div>
+      <div class="hud-bottom">
+        <div class="hud-name"></div>
+        <div class="bar hp"><i></i><span></span></div>
+        <div class="bar stamina"><i></i></div>
+      </div>
+      <div class="hud-special"><div class="sp-icon"></div><div class="sp-cd"></div><small>E</small><div class="sp-name"></div></div>
+      <div class="hud-vignette"></div>
+      <div class="hud-floats"></div>
+      <div class="hud-lock hidden">Klicke ins Spiel, um die Maus zu fangen · Rechte Maustaste halten = umsehen</div>
+      <div class="pause hidden">
+        <div class="panel pause-box">
+          <h2>PAUSE</h2>
+          <button class="btn big" data-act="resume">Weiterspielen</button>
+          <button class="btn" data-act="quit">Runde beenden (Beute behalten)</button>
+          <div class="pause-help">
+            <b>Steuerung</b><br>WASD bewegen · Maus umsehen · Linksklick angreifen (3. Treffer = Slam)<br>
+            Leertaste Furz-Jump (2× = Doppelsprung, harte Landung = Stampfer)<br>Shift Sprint · E Spezialfähigkeit · Mausrad Zoom · Esc/P Pause
+          </div>
+        </div>
+      </div>`;
+    ui.root.appendChild(this.el);
+    this.q = (s) => this.el.querySelector(s);
+    this.refs = {};
+    for (const n of this.el.querySelectorAll('[data-h]')) this.refs[n.dataset.h] = n;
+    this.floats = this.q('.hud-floats');
+    this.el.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (!act || !this.arena) return;
+      this.ui.game.audio.play('click');
+      if (act === 'resume') {
+        this.arena.setPaused(false);
+        this.arena.input.requestLock();
+      }
+      if (act === 'quit') this.arena.endRun('quit');
+    });
+    this.bannerTimer = null;
+    this.lockShown = null;
+  }
+
+  show(arena) {
+    this.arena = arena;
+    this.el.classList.remove('hidden');
+    this.q('.pause').classList.add('hidden');
+    this.q('.hud-boss').classList.add('hidden');
+    this.q('.hud-loot').innerHTML = '';
+    this.hint(null);
+    const p = arena.player;
+    const sp = getSpecies(p.creature.speciesId);
+    this.q('.hud-name').innerHTML = `${esc(displayName(p.creature))} <small>Lv ${p.creature.level} · ${esc(sp.name)}</small>`;
+    this.q('.sp-name').textContent = p.special.name;
+    this.q('.sp-icon').textContent = { erde: '💨', gift: '☠️', feuer: '🔥', eis: '❄️', strom: '⚡', schleim: '🟢', radio: '☢️', daemon: '😈', gold: '🪙', kosmos: '☄️' }[p.element] || '💨';
+  }
+
+  hide() {
+    this.el.classList.add('hidden');
+    this.floats.innerHTML = '';
+    this.arena = null;
+  }
+
+  update(a) {
+    const p = a.player;
+    const r = a.run;
+    this.refs.wave.textContent = r.wave;
+    this.refs.score.textContent = r.score;
+    this.refs.kills.textContent = r.kills;
+    this.refs.cur.textContent = r.currency;
+    this.refs.items.textContent = r.itemCount;
+    const t = Math.floor(r.startTime);
+    this.refs.time.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    this.q('.bar.hp i').style.width = `${(p.hp / p.maxHp) * 100}%`;
+    this.q('.bar.hp span').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
+    this.q('.bar.stamina i').style.width = `${(p.stamina / p.maxStamina) * 100}%`;
+    const cdFrac = p.specialCd / p.specialMax;
+    const cd = this.q('.sp-cd');
+    cd.style.height = `${cdFrac * 100}%`;
+    this.q('.hud-special').classList.toggle('ready', cdFrac <= 0);
+  }
+
+  banner(title, sub = '') {
+    const b = this.q('.hud-banner');
+    b.querySelector('h2').textContent = title;
+    b.querySelector('p').textContent = sub;
+    b.classList.remove('show');
+    void b.offsetWidth; // restart animation
+    b.classList.add('show');
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = setTimeout(() => b.classList.remove('show'), 2800);
+  }
+
+  hint(text) {
+    const h = this.q('.hud-hint');
+    h.classList.toggle('hidden', !text);
+    if (text && h.textContent !== text) h.textContent = text;
+  }
+
+  lockHint(show) {
+    if (this.lockShown === show) return;
+    this.lockShown = show;
+    this.q('.hud-lock').classList.toggle('hidden', !show);
+  }
+
+  loot(item) {
+    const list = this.q('.hud-loot');
+    const row = document.createElement('div');
+    row.className = 'loot-row';
+    row.style.borderColor = RARITIES[item.rarity].color;
+    row.innerHTML = `<span class="ico">${item.icon}</span><span>${esc(item.name)}</span><small style="color:${RARITIES[item.rarity].color}">${RARITIES[item.rarity].name}</small>`;
+    list.prepend(row);
+    while (list.children.length > 6) list.lastChild.remove();
+    setTimeout(() => row.classList.add('fade'), 3500);
+    setTimeout(() => row.remove(), 4200);
+  }
+
+  bossBar(name, frac) {
+    const b = this.q('.hud-boss');
+    if (name === null) { b.classList.add('hidden'); return; }
+    b.classList.remove('hidden');
+    this.q('.hud-boss-name').textContent = name;
+    b.querySelector('i').style.width = `${Math.max(0, frac) * 100}%`;
+  }
+
+  hurt() {
+    const v = this.q('.hud-vignette');
+    v.classList.remove('hit');
+    void v.offsetWidth;
+    v.classList.add('hit');
+  }
+
+  floatText(text, cls, color) {
+    const el = document.createElement('div');
+    el.className = `float ${cls}`;
+    el.textContent = text;
+    if (color) el.style.color = color;
+    this.floats.appendChild(el);
+    return el;
+  }
+
+  showPause(p) {
+    this.q('.pause').classList.toggle('hidden', !p);
+  }
+}
