@@ -252,3 +252,89 @@ test('creature size follows the rarity tier only (never overlaps between tiers)'
   assert.ok(present.includes('divine') && present.includes('secret'));
   for (let i = 1; i < present.length; i++) assert.ok(range[present[i]][0] > range[present[i - 1]][1], `${present[i]} bigger than ${present[i - 1]}`);
 });
+
+test('elements: ring is balanced, matchups both ways', async () => {
+  const { RING, BEATS, matchup, creatureElements, teamSynergies } = await import('../src/creatures/ElementSystem.js');
+  for (const el of RING) {
+    assert.equal(BEATS[el].length, 2);
+    assert.equal(RING.filter((o) => BEATS[o].includes(el)).length, 2, `${el} beaten by 2`);
+  }
+  assert.equal(matchup('wasser', 'feuer'), 1.4);
+  assert.equal(matchup('feuer', 'wasser'), 0.7);
+  assert.equal(matchup('feuer', 'feuer'), 1);
+  const c = createCreature(1, 'mini_kack', { mutations: ['feuer'] });
+  assert.deepEqual(creatureElements(c), ['erde', 'feuer']);
+  const t = teamSynergies([c, createCreature(2, 'mini_kack'), createCreature(3, 'lava_kack')]);
+  assert.ok(t.list.some((s) => s.id === 'gleich'));
+});
+
+test('team: three unique slots, leader = active creature', async () => {
+  const { teamOf, setTeamSlot, removeFromTeam } = await import('../src/progression/TeamSystem.js');
+  const s = defaultSave();
+  for (let i = 1; i <= 4; i++) s.creatures.push(createCreature(i, 'mini_kack'));
+  s.activeCreature = 1;
+  assert.deepEqual(teamOf(s).map((c) => c.uid), [1]);
+  setTeamSlot(s, 1, 2); setTeamSlot(s, 2, 3);
+  assert.deepEqual(s.team, [1, 2, 3]);
+  setTeamSlot(s, 0, 3); // swap leader
+  assert.deepEqual(s.team, [3, 2, 1]);
+  assert.equal(s.activeCreature, 3);
+  removeFromTeam(s, 2);
+  assert.deepEqual(s.team, [3, 1]);
+  s.creatures = s.creatures.filter((c) => c.uid !== 1);
+  assert.deepEqual(teamOf(s).map((c) => c.uid), [3]);
+});
+
+test('training: costs, real time, points capped, item effects', async () => {
+  const T = await import('../src/progression/TrainingSystem.js');
+  const { Inventory } = await import('../src/inventory/Inventory.js');
+  const s = defaultSave(); s.currency = 1000; s.crystals = 5;
+  const c = createCreature(1, 'mini_kack'); s.creatures.push(c);
+  const before = computeStats(c).atk;
+  assert.equal(T.startTraining(s, c, 'atk', 'normal', 1000), null);
+  assert.equal(s.currency, 880);
+  assert.ok(T.startTraining(s, c, 'hp', 'kurz', 1000)); // already training
+  assert.equal(T.collectTraining(s, s.training.slots[0], 2000), null); // not done
+  const inv = new Inventory(s); inv.add('turbo_pflaume', 1);
+  assert.equal(T.useTrainingItem(s, inv, s.training.slots[0], 'turbo_pflaume', 2000), null);
+  const r = T.collectTraining(s, s.training.slots[0], 2000);
+  assert.equal(r.points, 3);
+  assert.ok(computeStats(c).atk > before);
+  c.train.def = 39;
+  assert.equal(T.startTraining(s, c, 'def', 'intensiv', 5000), null);
+  T.collectTraining(s, s.training.slots[0], 5000 + 1200 * 1000);
+  assert.equal(c.train.def, T.MAX_POINTS);
+  assert.ok(computeStats(c).armor < 1);
+});
+
+test('eggs: incubate, hatch after time, never secret species', async () => {
+  const E = await import('../src/progression/EggSystem.js');
+  const s = defaultSave();
+  E.addEgg(s, 'mythisch', 3);
+  assert.equal(E.incubate(s, 1, 0), null);
+  assert.equal(E.incubate(s, 2, 0), null);
+  assert.ok(E.incubate(s, 3, 0)); // only 2 incubators
+  assert.equal(E.hatch(s, 1, 1000), null); // too early
+  const r = E.hatch(s, 1, 1800 * 1000);
+  assert.ok(r.c && !getSpecies(r.c.speciesId).secret);
+  assert.equal(s.creatures.length, 1);
+  assert.ok(E.hatchPool(E.EGG_TIERS.mythisch.weights).every((sp) => !sp.secret));
+});
+
+test('daily login: once per day, streak, clock rollback blocked; wheel limits', async () => {
+  const D = await import('../src/progression/DailyRewards.js');
+  const s = defaultSave(); s.currency = 1000;
+  const day = 24 * 3600 * 1000;
+  const t0 = Date.UTC(2026, 11, 10, 12);
+  assert.ok(D.claimLogin(s, t0).text);
+  assert.ok(D.claimLogin(s, t0 + 1000).error); // same day
+  assert.ok(D.claimLogin(s, t0 + day).text);
+  assert.equal(s.daily.streak, 2);
+  assert.ok(D.claimLogin(s, t0 - 5 * day).error); // clock set back
+  assert.ok(D.claimLogin(s, t0 + 2 * day).text);
+  // wheel: 1 free + 5 paid, then nothing
+  let paid = 0;
+  for (let i = 0; i < 8; i++) { const r = D.spinWheel(s, t0 + 2 * day, () => 0.01); if (!r.error && i > 0) paid++; }
+  assert.equal(paid, D.WHEEL_PAID_MAX);
+  assert.ok(D.spinWheel(s, t0 + 2 * day).error);
+});

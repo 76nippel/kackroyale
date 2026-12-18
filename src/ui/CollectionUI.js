@@ -1,4 +1,5 @@
 // Panel: owned creatures — choose active, rename, dress up, release, open in lab.
+import { inTraining } from '../progression/TrainingSystem.js';
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { xpForLevel, displayName, MAX_LEVEL } from '../creatures/Creature.js';
 import { RARITIES } from '../inventory/FoodDatabase.js';
@@ -42,7 +43,9 @@ export class CollectionUI {
             <button class="btn small" data-act="lab" data-uid="${c.uid}">🧪 Labor</button>
             <button class="btn small" data-act="rename" data-uid="${c.uid}">✎</button>
             ${this.cosmeticSelects(c)}
-            <button class="btn small danger" data-act="release" data-uid="${c.uid}" title="Freilassen gegen Kackcoins">Spülen (🪙 ${releaseValue(c)})</button>
+            <button class="btn small" data-act="lock" data-uid="${c.uid}" title="Gesperrte Kreaturen können nicht gespült oder fusioniert werden">${c.locked ? '🔒 Gesperrt' : '🔓 Sperren'}</button>
+            ${inTraining(save, c.uid) ? '<span class="tag">🏋️ im Training</span>' : ''}
+            <button class="btn small danger" data-act="release" data-uid="${c.uid}" title="Freilassen gegen Kackcoins" ${c.locked || inTraining(save, c.uid) ? 'disabled' : ''}>Spülen (🪙 ${releaseValue(c)})</button>
           </div>`;
         return this.lui.ui.creatureCard(c, extra);
       }).join('')}`;
@@ -87,7 +90,12 @@ export class CollectionUI {
           }
           return false;
         });
+      } else if (act === 'lock') {
+        c.locked = !c.locked;
+        this.game.persist();
+        this.lui.refresh();
       } else if (act === 'release') {
+        if (c.locked || inTraining(save, uid)) { this.game.audio.play('deny'); this.lui.ui.toast('Gesperrt oder im Training – kann nicht gespült werden.'); return; }
         const value = releaseValue(c);
         this.lui.ui.confirm(`${esc(displayName(c))} (Lv ${c.level}) wird runtergespült. Du bekommst ${value} Kackcoins. Der Kackdex-Eintrag bleibt.`, 'Runterspülen', () => {
           save.creatures = save.creatures.filter((x) => x.uid !== uid);

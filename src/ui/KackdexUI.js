@@ -12,6 +12,9 @@ import { esc, statBar } from './dom.js';
 import { computeStats, displayName, MAX_LEVEL } from '../creatures/Creature.js';
 import { SKINS, ACCESSORIES } from '../creatures/Cosmetics.js';
 import { specialKeysFor } from '../game/Player.js';
+import { teamOf, setTeamSlot, removeFromTeam } from '../progression/TeamSystem.js';
+import { inTraining } from '../progression/TrainingSystem.js';
+import { creatureElements, teamSynergies, elIcon, elName, elColor } from '../creatures/ElementSystem.js';
 
 export { isDivine };
 const RARITY_FILTERS = [['all', 'Alle'], ...Object.entries(RARITY_TIERS).map(([k, r]) => [k, r.name])];
@@ -101,12 +104,15 @@ export class KackdexUI {
           <span class="tag" style="background:${rar.color}">${rar.name}</span> <span class="tag" style="background:${ELEMENTS[sp.element].color}">${ELEMENTS[sp.element].name}</span> <span class="tag">Lv ${c.level}${c.level >= MAX_LEVEL ? ' MAX' : ''}</span> <span class="tag">Evolutionsstufe ${sp.stage}</span> <span class="tag">Größe: ${RARITY_TIERS[rarityTier(sp)].size}</span>${c.fusionTier ? ` <span class="tag" style="background:${getTier(c.fusionTier).color}">⚛ ${getTier(c.fusionTier).name}</span>` : ''}</div></div>
         ${statBar('LP', st.hp, 600, '#e84a4a')}${statBar('ANG', st.atk, 110, '#ff9a2a')}${statBar('TEMPO', st.spd, 13, '#4ac8ff')}
         <div class="small">LP ${Math.round(st.hp)} · Angriff ${Math.round(st.atk)} · Tempo ${st.spd.toFixed(1)} · Größe ${st.size.toFixed(2)}</div>
+        <div class="small">Elemente: ${creatureElements(c).map((e) => `<b style="color:${elColor(e)}">${elIcon(e)} ${elName(e)}</b>`).join(' · ')} · Verteidigung ${st.def}${c.train && Object.values(c.train).some(Boolean) ? ` · Training: ⚔${c.train.atk} ❤${c.train.hp} 🏃${c.train.spd} 🛡${c.train.def}` : ''}</div>
         <div class="small">Mutationen: ${c.mutations.length ? c.mutations.map((m) => `<span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span>`).join(' ') : '<span class="muted">keine</span>'}</div>
         <div class="small">Spezialfähigkeiten im Kampf: <b>${specials.map(esc).join(' + ')}</b> · Fähigkeiten: ${sp.abilities.map(esc).join(' · ')}</div>
         <div class="small">Skin: ${c.skin && SKINS[c.skin] ? esc(SKINS[c.skin].name) : 'Standard'} · Accessoire: ${c.accessory && ACCESSORIES[c.accessory] ? `${ACCESSORIES[c.accessory].icon} ${esc(ACCESSORIES[c.accessory].name)}` : 'keins'} · ${c.kills} Kills</div>
         ${own.length > 1 ? `<div class="small">Deine ${esc(sp.name)} (${own.length}):</div><div class="own-pick">${own.map((o) => `<button class="btn small ${o.uid === c.uid ? 'on' : ''} ${o.uid === save.activeCreature ? 'gold' : ''}" data-own="${o.uid}">${o.uid === save.activeCreature ? '★ ' : ''}${esc(displayName(o))} · Lv ${o.level}</button>`).join('')}</div>` : ''}
         <div class="row">
           ${active ? '<span class="tag active big">✔ AKTIVE ARENA-KREATUR</span>' : `<button class="btn go" data-pick="${c.uid}">ALS ARENA-KREATUR AUSWÄHLEN</button>`}
+          ${[1, 2].map((i) => save.team[i] === c.uid ? `<span class="tag">Teamplatz ${i + 1}</span>` : `<button class="btn" data-slot="${i}" data-uid="${c.uid}">→ Teamplatz ${i + 1}</button>`).join('')}
+          ${inTraining(save, c.uid) ? '<span class="tag">🏋️ im Training</span>' : ''}
           <button class="btn" data-fight="${c.uid}">⚔ In die Arena</button>
         </div>
       </div>`;
@@ -151,6 +157,7 @@ export class KackdexUI {
       <h2>Kackdex</h2>
       <div class="progress"><div class="sbar big"><i style="width:${p.percent}%"></i></div><b>${p.found} / ${p.total} · ${p.percent}%</b></div>
       <div class="small">Mutationen entdeckt: ${save.kackdex.mutationsSeen.length} / ${Object.keys(MUTATIONS).length} · Arena-Kreatur: ${act ? `<b class="gold-text">★ ${esc(displayName(act))}</b> (Lv ${act.level})` : '<span class="muted">keine</span>'}</div>
+      ${this.teamBar()}
       ${this.fusionRegister()}
       ${shown ? this.creatureDetail(shown) : sel ? this.detail(sel) + (isDiscovered(save, sel.id) ? '<p class="small muted">Du besitzt keine Kackwurst dieser Art. Produziere, entwickle oder fusioniere eine, um sie in der Arena zu spielen.</p>' : '') : '<p class="muted small">Wähle eine Kackwurst, um sie anzusehen und als Arena-Kreatur festzulegen.</p>'}
       ${this.filters()}
@@ -173,6 +180,18 @@ export class KackdexUI {
       if (rar) { this.filter.rarity = rar.dataset.rar; this.game.audio.play('click'); this.lui.refresh(); return; }
       const own = t.closest('[data-own]');
       if (own) { this.selUid = Number(own.dataset.own); this.game.audio.play('click'); this.lui.refresh(); return; }
+      const slot = t.closest('[data-slot]');
+      if (slot) {
+        const uid = Number(slot.dataset.uid);
+        if (slot.dataset.remove) removeFromTeam(save, uid); else setTeamSlot(save, Number(slot.dataset.slot), uid);
+        this.game.lobby.setActiveCreature(this.game.activeCreature());
+        this.game.audio.play('click');
+        this.game.persist(true);
+        this.lui.refresh();
+        return;
+      }
+      const tsel = t.closest('[data-tsel]');
+      if (tsel) { const c = save.creatures.find((x) => x.uid === Number(tsel.dataset.tsel)); if (c) { this.selected = c.speciesId; this.selUid = c.uid; this.lui.refresh(); } return; }
       const pick = t.closest('[data-pick]');
       if (pick) { this.choose(Number(pick.dataset.pick)); return; }
       const fight = t.closest('[data-fight]');
@@ -226,6 +245,23 @@ export class KackdexUI {
       </div>`;
   }
 
+  // the three team slots with power, elements and synergies
+  teamBar() {
+    const save = this.game.save;
+    const team = teamOf(save);
+    const syn = teamSynergies(team);
+    const power = team.reduce((n, c) => { const st = computeStats(c); return n + st.atk * 4 + st.hp * 0.5 + st.def * 2; }, 0);
+    return `<div class="team-bar">
+      <div class="team-head"><b>⚔ Arena-Team</b><span>Teamstärke <b>${Math.round(power * syn.bonus.atk)}</b></span></div>
+      <div class="team-slots">${[0, 1, 2].map((i) => {
+        const c = team[i];
+        if (!c) return `<div class="team-slot empty"><small>Platz ${i + 1}</small><span>frei</span></div>`;
+        return `<div class="team-slot ${i === 0 ? 'lead' : ''}" data-tsel="${c.uid}"><small>${i === 0 ? '★ Anführer' : `Platz ${i + 1}`}</small><img class="thumb" data-thumb="${creatureThumb(c)}" alt=""><span>${esc(displayName(c))}</span><em>Lv ${c.level} ${creatureElements(c).map(elIcon).join('')}</em>${i > 0 ? `<button class="x" data-slot="${i}" data-remove="1" data-uid="${c.uid}" title="Aus dem Team nehmen">✕</button>` : ''}</div>`;
+      }).join('')}</div>
+      <div class="small">${syn.list.length ? syn.list.map((s) => `<span class="syn" title="${esc(s.desc)}">${s.icon} ${esc(s.name)}</span>`).join(' ') : '<span class="muted">Keine Synergien. Tipp: gleiche Elemente, Element-Kreislauf oder Licht + Schatten kombinieren.</span>'}</div>
+    </div>`;
+  }
+
   fusionRegister() {
     const h = this.game.save.fusion.history;
     if (!h.length) return '';
@@ -238,7 +274,7 @@ export class KackdexUI {
     const c = save.creatures.find((x) => x.uid === uid);
     if (!c) return;
     const changed = save.activeCreature !== uid;
-    save.activeCreature = uid;
+    setTeamSlot(save, 0, uid);
     this.selUid = uid;
     this.game.lobby.setActiveCreature(c);
     this.game.persist(true);

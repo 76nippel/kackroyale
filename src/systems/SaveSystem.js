@@ -47,6 +47,7 @@ export function defaultSave() {
     stats: {
       runs: 0, kills: 0, bossKills: 0, produced: 0, evolutions: 0, itemsCollected: 0, secretsFound: 0, fusions: 0, bestWave: 0, playTime: 0,
       eliteKills: 0, shopBuys: 0, coinsEarned: 0, crystalsEarned: 0, legendaryFusions: 0, questsDone: 0, eventsSeen: 0,
+      trainings: 0, eggsHatched: 0, wheelSpins: 0, loginDays: 0, teamSwitches: 0,
     },
     shop: { bought: {}, lastFree: -1 },
     fusion: { names: [], history: [] },
@@ -57,6 +58,11 @@ export function defaultSave() {
     settings: { volume: 0.7, music: 0.45, pixel: true, sensitivity: 1, invertY: false },
     nextUid: 1,
     tutorialSeen: false,
+    team: [], // up to 3 creature uids, [0] = leader (= activeCreature)
+    training: { slots: [] }, // { uid, station, mode, start, end, boost }
+    eggs: [], // { id, tier, start, end, slot } – slot null = in storage
+    nextEggId: 1,
+    daily: { streak: 0, lastDay: -1, total: 0, maxSeen: 0, wheelDay: -1, wheelFree: 0, wheelPaid: 0 },
   };
 }
 
@@ -97,10 +103,21 @@ function sanitize(data) {
       variant: Math.max(0, Math.min(5, Math.floor(+c.variant || 0))),
       skin: typeof c.skin === 'string' ? c.skin : null,
       accessory: typeof c.accessory === 'string' ? c.accessory : null,
-    }));
+      train: mergeDefaults({ atk: 0, hp: 0, spd: 0, def: 0 }, c.train),
+      locked: c.locked === true,
+    }))
+    // never two creatures with the same uid (a broken save must not duplicate creatures)
+    .filter((c, i, all) => all.findIndex((x) => x.uid === c.uid) === i);
   const maxUid = d.creatures.reduce((m, c) => Math.max(m, c.uid), 0);
   d.nextUid = Math.max(d.nextUid, maxUid + 1);
   if (!d.creatures.some((c) => c.uid === d.activeCreature)) d.activeCreature = d.creatures[0]?.uid ?? null;
+  // arena team: valid, unique uids; the leader is the active creature
+  const owned = new Set(d.creatures.map((c) => c.uid));
+  d.team = [...new Set(d.team.filter((u) => owned.has(u)))].slice(0, 3);
+  if (d.activeCreature != null) d.team = [d.activeCreature, ...d.team.filter((u) => u !== d.activeCreature)].slice(0, 3);
+  d.training.slots = d.training.slots.filter((t) => isObj(t) && owned.has(t.uid) && typeof t.end === 'number');
+  d.eggs = d.eggs.filter((e) => isObj(e) && typeof e.tier === 'string' && typeof e.id === 'number');
+  d.nextEggId = Math.max(d.nextEggId, ...d.eggs.map((e) => e.id + 1), 1);
   d.currency = Math.max(0, Math.floor(+d.currency || 0));
   d.crystals = Math.max(0, Math.floor(+d.crystals || 0));
   d.player.level = Math.max(1, Math.floor(+d.player.level || 1));

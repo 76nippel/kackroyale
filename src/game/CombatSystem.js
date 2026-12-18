@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { basicMat } from '../render/ps1.js';
 import { ELEMENTS } from '../inventory/FoodDatabase.js';
+import { attackMult, defenseMult } from '../creatures/ElementSystem.js';
 
 export const SPECIALS = {
   erde:    { name: 'Mega-Furz', cd: 8, desc: 'Riesige Furz-Schockwelle, schleudert Gegner weg.' },
@@ -35,12 +36,16 @@ export class CombatSystem {
     const a = this.arena;
     let dmg = amount;
     if (opts.element && e.def.weak === opts.element) dmg *= 1.5;
+    // element matchup: the player's attacks use the best of the creature's elements
+    const els = opts.element && opts.element === a.player?.element ? a.player.elements : opts.element ? [opts.element] : null;
+    const em = els ? attackMult(els, e.element) : 1;
+    dmg *= em;
     dmg = Math.max(1, Math.round(dmg));
     e.hp -= dmg;
     e.hitFlash();
     if (opts.knock && !e.isBoss) e.knock.addScaledVector(opts.knock, 1);
     else if (opts.knock) e.knock.addScaledVector(opts.knock, 0.15);
-    a.floatText(e.pos.clone().setY(e.y + (e.isBoss ? 4 : 1.6)), String(dmg), opts.crit ? 'crit' : opts.element && e.def.weak === opts.element ? 'weak' : 'dmg');
+    a.floatText(e.pos.clone().setY(e.y + (e.isBoss ? 4 : 1.6)), em > 1 ? `${dmg} SEHR EFFEKTIV` : em < 1 ? `${dmg} resistent` : String(dmg), opts.crit ? 'crit' : em > 1 || (opts.element && e.def.weak === opts.element) ? 'weak' : em < 1 ? 'resist' : 'dmg');
     if (!opts.silent) a.audio.play(opts.crit ? 'crit' : 'hit');
     a.particles.emit(e.pos.clone().setY(e.y + 0.8), { count: opts.crit ? 14 : 7, color: ['#7a4a21', '#5a3a10', '#e0e0d0'], speed: 4, life: 0.5, size: 0.14 });
     if (e.hp <= 0) this.killEnemy(e, true);
@@ -81,7 +86,10 @@ export class CombatSystem {
   damagePlayer(amount, source, knock) {
     // infected enemies (Salmonellen) only deal 65 % damage
     const weak = source?.status?.infect > 0 ? 0.65 : 1;
-    this.arena.player.takeDamage(amount * weak, knock);
+    const p = this.arena.player;
+    // the creature defends with its best element against the attacker's element
+    const em = source?.element ? defenseMult(source.element, p.elements) : 1;
+    p.takeDamage(amount * weak * em, knock);
   }
 
   // area damage. owner 'enemy' hurts the player (jump to dodge!), 'player' hurts enemies.
@@ -350,7 +358,7 @@ export class CombatSystem {
         if (pr.pos.y <= 0.3) { this.explodeMeteor(pr); done = true; }
       } else if (pr.owner === 'enemy') {
         if (!p.dead && v1.subVectors(p.pos, pr.pos).setY(p.y + 0.6 - pr.pos.y).length() < pr.radius + p.radius) {
-          this.damagePlayer(pr.dmg, null, pr.vel.clone().setY(0).normalize().multiplyScalar(5));
+          this.damagePlayer(pr.dmg, pr.src || null, pr.vel.clone().setY(0).normalize().multiplyScalar(5));
           done = true;
         }
       } else {

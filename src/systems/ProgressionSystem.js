@@ -1,5 +1,6 @@
 // Currencies, player level, upgrades, achievements (with rewards) and highscores.
 import { dexProgress, registerCreature } from '../creatures/Kackdex.js';
+import { addEgg, EGG_TIERS } from '../progression/EggSystem.js';
 import { BASE_SLOTS } from '../lobby/FeedingSystem.js';
 import { getSpecies, SPECIES_LIST } from '../creatures/CreatureDatabase.js';
 import { createCreature } from '../creatures/Creature.js';
@@ -37,6 +38,7 @@ export function grantReward(save, r = {}) {
   for (const [id, n] of Object.entries(r.items || {})) if (inv.add(id, n)) parts.push(`${n}× ${ITEMS[id].icon} ${ITEMS[id].name}`);
   if (r.skin && !save.cosmetics.skins.includes(r.skin)) { save.cosmetics.skins.push(r.skin); parts.push(`Skin „${r.skin}“`); }
   if (r.accessory && !save.cosmetics.accessories.includes(r.accessory)) { save.cosmetics.accessories.push(r.accessory); parts.push(`Accessoire „${r.accessory}“`); }
+  for (const [tier, n] of Object.entries(r.eggs || {})) if (addEgg(save, tier, n)) parts.push(`${n}× ${EGG_TIERS[tier].icon} ${EGG_TIERS[tier].name}`);
   if (r.creature && getSpecies(r.creature)) {
     const c = createCreature(save.nextUid++, r.creature, { level: 10 });
     save.creatures.push(c);
@@ -55,6 +57,7 @@ export function rewardLabel(r = {}) {
   for (const [id, n] of Object.entries(r.items || {})) if (ITEMS[id]) parts.push(`${n}× ${ITEMS[id].icon}`);
   if (r.skin) parts.push(`🎨 Skin`);
   if (r.accessory) parts.push(`👒 Accessoire`);
+  for (const [tier, n] of Object.entries(r.eggs || {})) if (EGG_TIERS[tier]) parts.push(`${n}× ${EGG_TIERS[tier].icon}`);
   if (r.creature) parts.push(`💩 ${getSpecies(r.creature)?.name || 'Kreatur'}`);
   return parts.join(' · ');
 }

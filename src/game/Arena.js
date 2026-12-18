@@ -4,6 +4,8 @@ import { mat, basicMat, pixelTexture, tileTexture, emojiSprite, disposeObject } 
 import { Particles } from '../render/Particles.js';
 import { ThirdPersonCamera } from './Camera.js';
 import { Player } from './Player.js';
+import { displayName } from '../creatures/Creature.js';
+import { teamSynergies } from '../creatures/ElementSystem.js';
 import { Enemy, ENEMY_TYPES, BOSS_TYPES, BOSS_ORDER } from './Enemy.js';
 import { CombatSystem } from './CombatSystem.js';
 import { ITEMS, RARITIES, rollLoot } from '../inventory/FoodDatabase.js';
@@ -21,7 +23,7 @@ const SECRET = { minX: -6, maxX: 6, minZ: -43, maxZ: -HALF };
 const MAX_ALIVE = 32;
 
 export class Arena {
-  constructor(game, creature, biomeId = 'kloake') {
+  constructor(game, creature, biomeId = 'kloake', teamCreatures = [creature]) {
     this.game = game;
     this.save = game.save;
     this.audio = game.audio;
@@ -55,6 +57,13 @@ export class Arena {
     this.env = new SewerEnvironment(this, HALF, SECRET);
     this.events = new ArenaEvents(this);
     this.player = new Player(this, creature, this.save);
+    // arena team: up to three own creatures, switch with 1/2/3; each keeps its own HP, a fallen one stays down
+    this.team = teamCreatures.map((c) => ({ c, hp: null, dead: false, used: false }));
+    this.team[0].used = true;
+    this.teamIdx = 0;
+    this.switchCd = 0;
+    this.synergy = teamSynergies(teamCreatures);
+    this.applyTeamBonus(this.player);
     this.cam = new ThirdPersonCamera(game.aspect, this.bounds);
     this.cam.ceiling = (x, z) => this.env.ceilingAt(x, z) - 0.8;
     this.cam.target.set(0, 0, 8);
@@ -691,7 +700,53 @@ export class Arena {
     this.input.reset();
   }
 
+  applyTeamBonus(p) {
+    const b = this.synergy.bonus;
+    p.maxHp = Math.round(p.maxHp * b.hp);
+    p.hp = p.maxHp;
+    p.baseAtk *= b.atk;
+    p.atk = p.baseAtk;
+    p.speed *= b.spd;
+    p.mods.armor *= b.armor;
+  }
+
+  // swap the creature on the field; forced = the current one just fell
+  switchTo(i, forced = false) {
+    const next = this.team[i];
+    if (!next || i === this.teamIdx || next.dead) return false;
+    if (!forced && (this.switchCd > 0 || this.player.dead)) return false;
+    const old = this.player;
+    this.team[this.teamIdx].hp = old.dead ? 0 : old.hp;
+    this.team[this.teamIdx].hpMax = old.maxHp;
+    const p = new Player(this, next.c, this.save);
+    this.applyTeamBonus(p);
+    if (next.hp != null) p.hp = Math.max(1, Math.min(p.maxHp, next.hp));
+    p.pos.copy(old.pos);
+    p.facing = old.facing;
+    p.invuln = 1.2;
+    old.dispose();
+    this.player = p;
+    this.teamIdx = i;
+    next.used = true;
+    this.switchCd = 8;
+    this.save.stats.teamSwitches = (this.save.stats.teamSwitches || 0) + 1;
+    this.cam.dist = 7.5 + Math.max(0, p.size - 1) * 2.6;
+    this.particles.emit(p.pos.clone().setY(1), { count: 50, color: ['#ffffff', '#ffd23f', '#8ac83a'], speed: 6, up: 1, life: 0.8, size: 0.2 });
+    this.audio.play('teleport');
+    this.hud.show(this);
+    this.hud.banner(forced ? 'EINGEWECHSELT!' : 'WECHSEL!', `${displayName(next.c)} übernimmt.`);
+    return true;
+  }
+
   onPlayerDeath() {
+    this.team[this.teamIdx].dead = true;
+    this.team[this.teamIdx].hp = 0;
+    const alive = this.team.findIndex((m) => !m.dead);
+    if (alive >= 0) {
+      this.hud.banner('KREATUR GEPLATZT!', 'Das nächste Teammitglied springt ein…');
+      this.later(1.2, () => this.switchTo(alive, true));
+      return;
+    }
     this.hud.banner('KALLE IST GEPLATZT!', 'Deine Beute bleibt dir erhalten.');
     this.later(2.2, () => this.endRun('death'));
   }
@@ -711,6 +766,8 @@ export class Arena {
     this.time += dt;
     this.run.startTime += dt;
 
+    this.switchCd = Math.max(0, this.switchCd - dt);
+    if (this.team.length > 1) ['Digit1', 'Digit2', 'Digit3'].forEach((k, i) => { if (input.pressed(k)) this.switchTo(i); });
     this.player.update(dt, input, this.cam);
     this.cam.update(dt, new THREE.Vector3(this.player.pos.x, this.player.y * 0.6 + Math.max(0, this.player.size - 1) * 0.6, this.player.pos.z), input, this.save.settings);
     for (const e of [...this.enemies]) {
@@ -805,6 +862,7 @@ export class Arena {
       mainBossKilled: r.mainBossKilled,
       time: Math.round(r.startTime),
       creatureUid: this.creature.uid,
+      teamUids: this.team.filter((m) => m.used).map((m) => m.c.uid),
     };
     // the game picks this up after the frame, so nothing is disposed mid-update
     this.result = result;

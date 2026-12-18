@@ -17,6 +17,14 @@ import { CURRENCY, CRYSTALS, playerXpFor } from '../systems/ProgressionSystem.js
 import { claimableCount } from '../progression/DailyQuestSystem.js';
 import { BIOMES, BIOME_ORDER } from '../arena/ArenaBiomeDatabase.js';
 import { freeRewardReady } from '../shop/Shop.js';
+import { teamOf, setTeamSlot } from '../progression/TeamSystem.js';
+import { inTraining, isDone } from '../progression/TrainingSystem.js';
+import { incubating } from '../progression/EggSystem.js';
+import { loginState, wheelState } from '../progression/DailyRewards.js';
+import { TrainingUI } from './TrainingUI.js';
+import { HatcheryUI } from './HatcheryUI.js';
+import { RewardsUI } from './RewardsUI.js';
+import { creatureElements, teamSynergies, advantageVs, BIOME_ELEMENT, elIcon, elName } from '../creatures/ElementSystem.js';
 
 // [id, label, icon, area style]
 const TABS = [
@@ -28,6 +36,9 @@ const TABS = [
   ['kollektion', 'Kollektion', '💩', 'dex'],
   ['fusion', 'Fusionslabor', '⚛️', 'fusion'],
   ['labor', 'Evolutionslabor', '🧪', 'evo'],
+  ['training', 'Training', '🏋️', 'evo'],
+  ['brut', 'Brutstation', '🥚', 'misc'],
+  ['belohnungen', 'Belohnungen', '🎁', 'misc'],
   ['aufgaben', 'Aufgaben', '📜', 'quests'],
   ['upgrades', 'Upgrades', '⬆️', 'misc'],
   ['erfolge', 'Erfolge', '🏆', 'misc'],
@@ -67,6 +78,9 @@ export class LobbyUI {
       kollektion: new CollectionUI(this),
       fusion: new FusionUI(this),
       labor: new EvolutionUI(this),
+      training: new TrainingUI(this),
+      brut: new HatcheryUI(this),
+      belohnungen: new RewardsUI(this),
       aufgaben: new QuestsUI(this),
       upgrades: new UpgradesUI(this),
       erfolge: new AchievementsUI(this),
@@ -94,6 +108,21 @@ export class LobbyUI {
   // biome selection before a run
   pickArena(uid) {
     const ar = this.game.save.arena;
+    const save = this.game.save;
+    if (teamOf(save)[0]?.uid !== uid) setTeamSlot(save, 0, uid);
+    const team = teamOf(save);
+    const syn = teamSynergies(team);
+    // element advantage of each team member against the biome's enemy element
+    const adv = (id) => {
+      const el = BIOME_ELEMENT[id];
+      const rows = advantageVs(team, el);
+      const best = Math.max(...rows.map((r) => r.mult));
+      const worst = Math.max(...rows.map((r) => r.def));
+      return `Gegner-Element ${elIcon(el)} ${elName(el)} · ${best > 1 ? '<b class="good">Team im Vorteil</b>' : worst > 1 ? '<b class="bad">Team im Nachteil</b>' : 'neutral'}`;
+    };
+    const teamHtml = `<div class="pick-team">${team.map((c, i) => `<span class="${i === 0 ? 'lead' : ''}">${i === 0 ? '★ ' : ''}${esc(displayName(c))} <small>Lv ${c.level} ${creatureElements(c).map(elIcon).join('')}${inTraining(save, c.uid) ? ' · 🏋️ trainiert (bleibt da)' : ''}</small></span>`).join('')}</div>
+      <div class="small">${syn.list.length ? syn.list.map((s) => `${s.icon} <b>${esc(s.name)}</b>: ${esc(s.desc)}`).join('<br>') : 'Keine Team-Synergie aktiv.'}</div>
+      <div class="small muted">Im Kampf mit 1 / 2 / 3 wechseln (8 s Abklingzeit). Gefallene Kreaturen bleiben bis zum Ende des Kampfs draußen.</div>`;
     const cards = BIOME_ORDER.map((id) => {
       const b = BIOMES[id];
       const open = ar.unlocked.includes(id);
@@ -101,10 +130,11 @@ export class LobbyUI {
       return `<button class="biome ${open ? '' : 'locked'} ${ar.selected === id ? 'sel' : ''}" data-m="${open ? `b:${id}` : 'none'}" style="--acc:${b.accent};--sky:${b.sky}" ${open ? '' : 'disabled'}>
         <b>${b.icon} ${esc(b.name)}</b>
         <small>${esc(b.desc)}</small>
+        <span class="small">${adv(id)}</span>
         <span class="small">${open ? `${ar.completed[id] ? '🏆 abgeschlossen · ' : ''}Rekord ${ar.best[id] || 0} Punkte · Welle ${ar.waveBest?.[id] || 0} · Beute ×${b.reward}` : `🔒 Besiege zuerst den Boss in ${esc(prev?.name || '')}`}</span>
       </button>`;
     }).join('');
-    this.ui.modal(`<h3>Arena wählen</h3><div class="biomes">${cards}</div><div class="row end"><button class="btn" data-m="cancel">Abbrechen</button></div>`, (a) => {
+    this.ui.modal(`<h3>Arena wählen</h3>${teamHtml}<div class="biomes">${cards}</div><div class="row end"><button class="btn" data-m="cancel">Abbrechen</button></div>`, (a) => {
       if (!a?.startsWith('b:')) return a === 'none';
       this.game.startArena(uid, a.slice(2));
       return false;
@@ -120,7 +150,8 @@ export class LobbyUI {
     const panel = this.panels[tab];
     this.game.lobby.setPreset(panel.preset || 'human');
     // only the two labs show creatures on the pedestals
-    if (tab !== 'labor' && tab !== 'fusion') {
+    this.game.lobby.trainingAnim = null;
+    if (tab !== 'labor' && tab !== 'fusion' && tab !== 'training') {
       this.game.lobby.setLabCreature(null);
       this.game.lobby.setPreview(null);
     }
@@ -141,7 +172,14 @@ export class LobbyUI {
     q('active').innerHTML = c
       ? `Aktiv: <b>${esc(displayName(c))}</b> Lv ${c.level} ${c.mutations.map((m) => `<span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span>`).join('')}`
       : '<i>Keine Kackwurst</i>';
-    const badges = { aufgaben: claimableCount(s), shop: freeRewardReady(s) ? '!' : 0 };
+    const now = Date.now();
+    const badges = {
+      aufgaben: claimableCount(s),
+      shop: freeRewardReady(s) ? '!' : 0,
+      training: s.training.slots.filter((t) => isDone(t, now)).length,
+      brut: incubating(s).filter((e) => now >= e.end).length,
+      belohnungen: (loginState(s, now).ready ? 1 : 0) + wheelState(s, now).free,
+    };
     for (const b of this.el.querySelectorAll('[data-badge]')) {
       const n = badges[b.dataset.badge];
       b.classList.toggle('hidden', !n);

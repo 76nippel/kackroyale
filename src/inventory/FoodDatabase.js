@@ -21,6 +21,11 @@ export const ELEMENTS = {
   daemon:  { name: 'Dämonisch',  color: '#d1121f', icon: '😈' },
   gold:    { name: 'Gold',       color: '#ffd23f', icon: '🪙' },
   kosmos:  { name: 'Kosmisch',   color: '#6a4dff', icon: '🌌' },
+  // creature-only elements (secondary elements of species, enemies; no food)
+  wasser:  { name: 'Wasser',     color: '#3a8aff', icon: '💧' },
+  schatten:{ name: 'Schatten',   color: '#4a2a6a', icon: '🌑' },
+  licht:   { name: 'Licht',      color: '#fff3a0', icon: '✨' },
+  seuche:  { name: 'Seuche',     color: '#8a9a2a', icon: '🦠' },
 };
 
 export const CATEGORIES = {
@@ -28,6 +33,7 @@ export const CATEGORIES = {
   material: 'Evolutionsmaterial',
   mutagen:  'Mutagen',
   fusion:   'Fusionsmaterial',
+  training: 'Trainingsitem',
 };
 
 // how many of one item fit in the inventory
@@ -122,6 +128,10 @@ const LIST = [
   FU('goldener_schleim', 'Goldener Schleim', '🍯', 'epic', 'Glänzt, klebt und kostet ein Vermögen.', 'Fusionslabor: +4 % Chance und +50 % Kackcoins aus Duplikaten. Auch Evolutionsmaterial.', 40, { boost: 4, coinBonus: 0.5 }),
   FU('kosmischer_kristall', 'Kosmischer Kristall', '🔷', 'legendary', 'Gefallen aus einer Galaxie mit Durchfall.', 'Fusionslabor: +12 % Chance auf bessere Stufen. Auch Evolutionsmaterial.', 90, { boost: 12 }),
   FU('toilettenessenz', 'Legendäre Toilettenessenz', '🏺', 'legendary', 'Destilliert aus dem ersten Klo der Menschheit.', 'Fusionslabor: garantiert mindestens eine epische Fusion.', 150, { minTier: 'episch' }),
+
+  // ---------- Training items ----------
+  { ...M('kack_protein', 'Kack-Protein', '🥤', 'rare', 'Ein Shake aus 100 % Ballaststoff-Isolat.', 'Trainingszentrum: verdoppelt Werte und XP eines laufenden Trainings.', 30), category: 'training' },
+  { ...M('turbo_pflaume', 'Turbo-Pflaume', '🫐', 'epic', 'Wirkt sofort. Wirklich sofort.', 'Trainingszentrum: beendet ein laufendes Training sofort.', 45), category: 'training' },
 
   // ---------- Mutagens ----------
   MU('mutagen_radioaktiv', 'Uran-Brocken', '🟩', 'rare', 'radioaktiv', 'Summt leise. Nicht ablecken.', 25),

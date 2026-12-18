@@ -1,4 +1,5 @@
 // Kackwurst fusion: chances, preview and the actual (atomic) fusion of two creatures.
+import { inTraining } from '../progression/TrainingSystem.js';
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { MUTATION_KEYS, MAX_MUTATIONS, findCombo } from '../creatures/MutationSystem.js';
 import { createCreature, computeStats, displayName, TRAITS, TRAIT_KEYS } from '../creatures/Creature.js';
@@ -84,6 +85,8 @@ export function planFusion(save, uidA, uidB, opts = {}) {
   const b = save.creatures.find((c) => c.uid === uidB);
   if (!a || !b) return { ok: false, reason: 'Wähle zwei Kreaturen aus.' };
   if (uidA === uidB) return { ok: false, reason: 'Eine Kreatur kann nicht mit sich selbst fusionieren.' };
+  const busy = [a, b].find((c) => c.locked || inTraining(save, c.uid));
+  if (busy) return { ok: false, reason: busy.locked ? 'Eine gesperrte Kreatur (🔒) kann nicht fusioniert werden. Entsperre sie in der Kollektion.' : 'Eine Kreatur ist im Training. Hole sie erst ab.' };
   const inv = new Inventory(save);
   const cost = fusionCost(a, b);
   const chances = fusionChances(save, a, b, opts);

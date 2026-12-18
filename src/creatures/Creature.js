@@ -42,6 +42,8 @@ export function createCreature(uid, speciesId, opts = {}) {
     variant: opts.variant || 0, // alternative color variant from duplicate discoveries
     skin: opts.skin || null,
     accessory: opts.accessory || null,
+    train: { atk: 0, hp: 0, spd: 0, def: 0 }, // points from the training centre
+    locked: false, // locked creatures can't be released, sold or fused
   };
 }
 
@@ -70,12 +72,15 @@ export function computeStats(c) {
   const s = getSpecies(c.speciesId);
   if (!s) return { hp: 50, atk: 8, spd: 6, size: 1 };
   const lvl = 1 + 0.075 * (c.level - 1);
-  const hp = (s.base.hp * lvl + c.bonus.hp) * mutationStatMultiplier(c.mutations, 'hp') * traitMod(c, 'hp');
-  const atk = (s.base.atk * lvl + c.bonus.atk) * mutationStatMultiplier(c.mutations, 'atk') * traitMod(c, 'atk');
-  const spd = (s.base.spd + c.bonus.spd * 0.25) * mutationStatMultiplier(c.mutations, 'spd') * traitMod(c, 'spd');
+  const tr = c.train || {};
+  const hp = (s.base.hp * lvl + c.bonus.hp + (tr.hp || 0) * 3) * mutationStatMultiplier(c.mutations, 'hp') * traitMod(c, 'hp');
+  const atk = (s.base.atk * lvl + c.bonus.atk + (tr.atk || 0) * 0.6) * mutationStatMultiplier(c.mutations, 'atk') * traitMod(c, 'atk');
+  const spd = (s.base.spd + c.bonus.spd * 0.25 + (tr.spd || 0) * 0.04) * mutationStatMultiplier(c.mutations, 'spd') * traitMod(c, 'spd');
   // size comes from the rarity tier; food bonus and level add at most 0.2, less than the gap between tiers
   const size = RARITY_TIERS[rarityTier(s)].scale + Math.min(0.1, Math.max(0, c.bonus.size) * 0.08) + Math.min(0.1, (c.level - 1) * 0.002);
-  return { hp: Math.round(hp), atk: Math.round(atk), spd: +Math.min(13, spd).toFixed(2), size: +size.toFixed(2) };
+  // defence: training points + a little per level; armor = damage taken multiplier
+  const def = Math.round((tr.def || 0) + c.level * 0.4);
+  return { hp: Math.round(hp), atk: Math.round(atk), spd: +Math.min(13, spd).toFixed(2), size: +size.toFixed(2), def, armor: +(100 / (100 + def * 1.5)).toFixed(3) };
 }
 
 // Adds XP, returns number of level-ups.

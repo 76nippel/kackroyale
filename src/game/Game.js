@@ -1,5 +1,8 @@
 // Game orchestrator: renderer, main loop, mode switching and the core gameplay cycle.
 import * as THREE from 'three';
+import { teamOf, setTeamSlot } from '../progression/TeamSystem.js';
+import { inTraining } from '../progression/TrainingSystem.js';
+import { clockOk } from '../progression/DailyRewards.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { AudioSystem } from '../systems/Audio.js';
 import { checkAchievements, recordHighscore, addPlayerXp, grantReward } from '../systems/ProgressionSystem.js';
@@ -62,6 +65,8 @@ export class Game {
   persist(silent = false) {
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
+    teamOf(this.save); // team always matches the real creature list
+    clockOk(this.save); // remembers the latest time seen (login-reward clock guard)
     const unlocked = checkAchievements(this.save);
     this.saveSystem.save(this.save);
     if (!silent) for (const a of unlocked) {
@@ -173,6 +178,10 @@ export class Game {
   startArena(uid, biomeId = this.save.arena.selected) {
     const c = this.save.creatures.find((x) => x.uid === uid);
     if (!c) return;
+    if (inTraining(this.save, uid)) { this.audio.play('deny'); this.ui.toast(`${esc(displayName(c))} trainiert gerade. Hol sie im Trainingszentrum ab.`); return; }
+    // the selected creature leads; the other team slots come along unless they are training
+    if (teamOf(this.save)[0]?.uid !== uid) setTeamSlot(this.save, 0, uid);
+    const team = teamOf(this.save).filter((x) => !inTraining(this.save, x.uid));
     if (!BIOMES[biomeId] || !this.save.arena.unlocked.includes(biomeId)) biomeId = 'kloake';
     this.save.activeCreature = uid;
     this.save.arena.selected = biomeId;
@@ -182,7 +191,7 @@ export class Game {
     this.mode = 'arena';
     this.input.reset();
     this.input.enabled = true;
-    this.arena = new Arena(this, c, biomeId);
+    this.arena = new Arena(this, c, biomeId, team);
     this.arena.resize(this.width, this.height);
     this.input.requestLock();
   }
@@ -222,6 +231,11 @@ export class Game {
     if (c) {
       levelUps = addXp(c, res.xp);
       updateBestLevel(save, c);
+    }
+    // team members that fought get 70 % of the XP
+    for (const uid of res.teamUids || []) {
+      const m = uid !== res.creatureUid && save.creatures.find((x) => x.uid === uid);
+      if (m) { addXp(m, Math.round(res.xp * 0.7)); updateBestLevel(save, m); }
     }
     const st = save.stats;
     st.runs++;

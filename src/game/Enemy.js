@@ -1,6 +1,7 @@
 // Hygiene-themed enemies and bosses with simple state-machine AI.
 import * as THREE from 'three';
-import { mat, basicMat, shinyMat } from '../render/ps1.js';
+import { mat, basicMat, shinyMat, emojiSprite } from '../render/ps1.js';
+import { enemyElement, elIcon } from '../creatures/ElementSystem.js';
 import { buildToilet } from '../lobby/Lobby.js';
 import { BIOME_ENEMY_TYPES, BIOME_ENEMY_BUILDERS } from '../arena/BiomeEnemies.js';
 import { NEW_BOSS_TYPES, NEW_BOSS_BUILDERS, OLD_BOSS_ATTACKS } from '../arena/BossSystem.js';
@@ -271,6 +272,12 @@ export class Enemy {
       aura.name = 'eliteAura';
       this.model.add(aura);
     }
+    // element: decides weak / resisted hits both ways (shown as a small icon over the head)
+    this.element = enemyElement(def, arena.biomeId);
+    const tag = emojiSprite(elIcon(this.element), isBoss ? 0.5 : 0.38);
+    tag.position.y = isBoss ? 3.4 : 2.0;
+    tag.name = 'elementTag';
+    this.model.add(tag);
     this.mats = collectMaterials(this.model);
     this.flash = 0;
     this.model.position.copy(this.pos);
@@ -414,7 +421,7 @@ export class Enemy {
       const from = this.pos.clone().setY(0.6);
       const target = a.player.pos.clone().addScaledVector(a.player.vel, 0.4).setY(0.8);
       const v = target.sub(from).normalize().multiplyScalar(9);
-      a.combat.spawnProjectile({ pos: from, vel: v, owner: 'enemy', dmg: this.dmg, color: this.def.shot || '#e0f8ff', radius: 0.35, life: 3 });
+      a.combat.spawnProjectile({ pos: from, vel: v, owner: 'enemy', src: this, dmg: this.dmg, color: this.def.shot || '#e0f8ff', radius: 0.35, life: 3 });
       a.audio.play('bubble');
     }
   }
@@ -517,7 +524,7 @@ export class Enemy {
           const base = Math.atan2(dir.x, dir.z);
           for (let i = 0; i < n; i++) {
             const ang = base + (i / (n - 1) - 0.5) * Math.PI * 0.9;
-            c.spawnProjectile({ pos: this.pos.clone().setY(1.2), vel: new THREE.Vector3(Math.sin(ang) * 10, 0, Math.cos(ang) * 10), owner: 'enemy', dmg: this.dmg * 0.6, color: '#c8f0ff', radius: 0.4, life: 3 });
+            c.spawnProjectile({ pos: this.pos.clone().setY(1.2), vel: new THREE.Vector3(Math.sin(ang) * 10, 0, Math.cos(ang) * 10), owner: 'enemy', src: this, dmg: this.dmg * 0.6, color: '#c8f0ff', radius: 0.4, life: 3 });
           }
           a.audio.play('shoot');
         }
@@ -567,7 +574,7 @@ export class Enemy {
           const n = 18 + this.cycle * 2;
           for (let i = 0; i < n; i++) {
             const ang = (i / n) * Math.PI * 2 + fired * 0.17;
-            c.spawnProjectile({ pos: this.pos.clone().setY(1.2), vel: new THREE.Vector3(Math.cos(ang) * 8, 0, Math.sin(ang) * 8), owner: 'enemy', dmg: this.dmg * 0.5, color: this.def.color || '#ffffff', radius: 0.38, life: 3.5 });
+            c.spawnProjectile({ pos: this.pos.clone().setY(1.2), vel: new THREE.Vector3(Math.cos(ang) * 8, 0, Math.sin(ang) * 8), owner: 'enemy', src: this, dmg: this.dmg * 0.5, color: this.def.color || '#ffffff', radius: 0.38, life: 3.5 });
           }
           a.audio.play('shoot');
           a.particles.ring(this.pos.clone().setY(1), { count: 30, color: this.def.color || '#ffffff', speed: 8, life: 0.4, size: 0.3 });

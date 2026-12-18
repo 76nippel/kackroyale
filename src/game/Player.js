@@ -15,6 +15,7 @@ export function specialKeysFor(creature) {
   return valid.length ? valid : ['erde'];
 }
 import { disposeObject } from '../render/ps1.js';
+import { creatureElements } from '../creatures/ElementSystem.js';
 
 const GRAVITY = 26;
 
@@ -26,13 +27,14 @@ export class Player {
     const up = arenaModifiers(save);
     const species = getSpecies(creature.speciesId);
     this.element = species.element;
+    this.elements = creatureElements(creature);
     this.specialKeys = specialKeysFor(creature);
     const specs = this.specialKeys.map((k) => SPECIALS[k]);
     this.special = { name: specs.map((x) => x.name).join(' + '), cd: Math.max(...specs.map((x) => x.cd)) + (specs.length > 1 ? 2 : 0) };
     this.inflamed = 0;
     this.orbiters = [];
     this.mods = {
-      armor: traitMod(creature, 'armor'),
+      armor: traitMod(creature, 'armor') * stats.armor, // trait × defence from training
       crit: traitMod(creature, 'crit', 0),
       magnet: traitMod(creature, 'magnet') * up.magnet,
       luck: traitMod(creature, 'luck', 0) + up.luck,

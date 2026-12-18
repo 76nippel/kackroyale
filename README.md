@@ -32,6 +32,7 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 | Linksklick | Angriff, jeder 3. Treffer ist ein Slam |
 | Leertaste | Furz-Jump, in der Luft nochmal = Doppel-Furz, harte Landung = Stampfer |
 | Shift | Sprint |
+| 1 / 2 / 3 | Kreatur im Arena-Team wechseln (8 s Abklingzeit) |
 | E | Spezialfähigkeit (Element, Spezialform oder Salmonellen/Hämorrhoiden; Kombi-Arten feuern zwei) |
 | Mausrad | Zoom |
 | Esc / P | Pause |
@@ -53,6 +54,15 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 - **30 Erfolge mit Belohnungen**, Tages- und Wochenaufgaben, Spielerlevel, Skins und Accessoires
 - Synthetisierte Sounds (Kauf, Fusion, legendäre Fusion, Entdeckung, Mutation, Boss, Events) und 5 Biom-Musikstücke
 - Versioniertes Save-System (v3) mit Prüfsumme, Backup und Migration alter Spielstände
+
+## Gameplay-Erweiterung (Phase 1)
+
+- **Element-System** (`src/creatures/ElementSystem.js`): 14 Elemente im Ring (Wasser, Feuer, Eis, Erde, Elektrizität, Schleim, Gift, Licht, Schatten, Seuche, Gold, Dämon, Kosmos, Radioaktiv). Jedes schlägt zwei andere (×1,4) und ist gegen zwei schwach (×0,7). Kreaturen haben bis zu 3 Elemente (Grundelement, Seltenheit, Mutationen), Gegner tragen ihr Element als Symbol über dem Kopf. Treffer zeigen „SEHR EFFEKTIV“ oder „resistent“
+- **Arena-Team mit 3 Kreaturen**: im Kackdex Platz 1 (Anführer) bis 3 belegen. Im Kampf mit 1/2/3 wechseln; fällt eine Kreatur, springt automatisch die nächste ein. Team-Synergien (gleiches Element, Vielfalt, Kreislauf, Feuerwall, Licht & Schatten …) geben Boni. Die Arena-Auswahl zeigt Vorteil/Nachteil gegen das Biom-Element. Mitkämpfer erhalten 70 % der XP
+- **Trainingszentrum**: 4 Stationen (Angriff, Leben, Tempo, Verteidigung), 3 Intensitäten (1/5/20 min), 2 Trainingsplätze, Echtzeit-Training mit 3D-Animation; max. 40 Punkte pro Wert, seltene Kreaturen trainieren besser. Trainingsitems: Kack-Protein (doppelter Ertrag), Turbo-Pflaume (sofort fertig)
+- **Brutstation**: 4 Eiertypen (Kanal-, Seltenes, Episches, Mythisches Ei), 2 Brutkästen, Lager für 20 Eier; Eier aus Login, Glücksrad oder Kauf. Geheime Kreaturen schlüpfen nie
+- **Login-Kalender** (7 Tage, Serie, Jackpot jede 4. Woche) und **Glücksrad** (1× gratis + 5× für 150 🪙 pro Tag). Geschützt gegen Neustart (Tag wird gespeichert, Gewinn vor der Animation) und gegen zurückgestellte Uhr
+- **Sperren** (🔒 in der Kollektion): gesperrte und trainierende Kreaturen können nicht gespült oder fusioniert werden
 
 ## Struktur
 

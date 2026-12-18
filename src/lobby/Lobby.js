@@ -499,7 +499,8 @@ export class Lobby {
       if (m) m.userData.update(t, dt);
     }
     if (this.activeModel) this.activeModel.rotation.y = 0.3 + Math.sin(t * 0.7) * 0.35;
-    if (this.labModel && !this.busy) this.labModel.rotation.y += dt * 0.6;
+    if (this.labModel && !this.busy) this.labModel.rotation.y += dt * (this.trainingAnim === 'run' ? 3 : 0.6);
+    if (this.labModel && !this.busy) this.animateTraining(t);
     if (this.previewModel && !this.busy) this.previewModel.rotation.y -= dt * 0.6;
     if (this.fusionModel && !this.busy) this.fusionModel.rotation.y += dt * 0.8;
     if (this.reactor) {
@@ -523,6 +524,20 @@ export class Lobby {
       }
     }
     this.particles.update(dt);
+  }
+
+  // workout loop for the training centre (resets to the rest pose when no station is active)
+  animateTraining(t) {
+    const m = this.labModel;
+    const base = m.userData.trainBase ??= m.scale.x;
+    const a = this.trainingAnim;
+    let sx = 1, sy = 1, y = 0.4, x = LAB_POS.x;
+    if (a === 'lift') { const k = Math.max(0, Math.sin(t * 4)); sy = 1 - k * 0.18; sx = 1 + k * 0.1; y += (1 - k) * 0.25; }
+    else if (a === 'run') y += Math.abs(Math.sin(t * 9)) * 0.3;
+    else if (a === 'pulse') sx = sy = 1 + Math.sin(t * 6) * 0.08;
+    else if (a === 'block') x += Math.sin(t * 40) * 0.04 * (Math.sin(t * 2) > 0.3 ? 1 : 0);
+    m.scale.set(base * sx, base * sy, base * sx);
+    m.position.set(x, y, LAB_POS.z);
   }
 
   resize(w, h) {

@@ -26,6 +26,7 @@ export class HUD {
       <div class="hud-hint hidden"></div>
       <div class="hud-loot"></div>
       <div class="hud-cross">+</div>
+      <div class="hud-team"></div>
       <div class="hud-bottom">
         <div class="hud-name"></div>
         <div class="bar hp"><i></i><span></span></div>
@@ -79,6 +80,9 @@ export class HUD {
     const icons = { erde: '💨', gift: '☠️', feuer: '🔥', eis: '❄️', strom: '⚡', schleim: '🟢', radio: '☢️', daemon: '😈', gold: '🪙', kosmos: '☄️', salmonellen: '🦠', haemorrhoiden: '🔴' };
     this.q('.sp-icon').textContent = p.specialKeys.map((k) => icons[k] || '💨').join('');
     this.q('.sp-icon').classList.toggle('dual', p.specialKeys.length > 1);
+    // team bar: 1/2/3 to switch
+    const team = arena.team || [];
+    this.q('.hud-team').innerHTML = team.length > 1 ? team.map((m, i) => `<div class="tm ${i === arena.teamIdx ? 'on' : ''}" data-tm="${i}"><kbd>${i + 1}</kbd><span>${esc(displayName(m.c))}</span><div class="bar"><i></i></div></div>`).join('') + `<div class="tm-cd"></div>${arena.synergy?.list.length ? `<div class="tm-syn">${arena.synergy.list.map((s) => `<span title="${esc(s.desc)}">${s.icon} ${esc(s.name)}</span>`).join('')}</div>` : ''}` : '';
     this.q('.hud-biome').innerHTML = `${arena.biome.icon} ${esc(arena.biome.name)}`;
     this.q('.hud-biome').style.color = arena.biome.accent;
     this.event(null);
@@ -104,6 +108,16 @@ export class HUD {
     this.q('.bar.hp i').style.width = `${(p.hp / p.maxHp) * 100}%`;
     this.q('.bar.hp span').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
     this.q('.bar.stamina i').style.width = `${(p.stamina / p.maxStamina) * 100}%`;
+    if (a.team?.length > 1) {
+      a.team.forEach((m, i) => {
+        const el = this.q(`[data-tm="${i}"]`);
+        if (!el) return;
+        const hp = i === a.teamIdx ? p.hp / p.maxHp : m.dead ? 0 : m.hp == null ? 1 : Math.min(1, m.hp / Math.max(1, m.hpMax || m.hp));
+        el.querySelector('i').style.width = `${hp * 100}%`;
+        el.classList.toggle('dead', m.dead);
+      });
+      this.q('.tm-cd').textContent = a.switchCd > 0 ? `Wechsel in ${Math.ceil(a.switchCd)} s` : 'Wechsel bereit (1/2/3)';
+    }
     const cdFrac = p.specialCd / p.specialMax;
     const cd = this.q('.sp-cd');
     cd.style.height = `${cdFrac * 100}%`;
