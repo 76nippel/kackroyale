@@ -1,4 +1,5 @@
 // Versioned, defensive localStorage save system with backup and migration.
+import { BIOME_ORDER } from '../arena/ArenaBiomeDatabase.js';
 
 export const SAVE_VERSION = 3;
 export const SAVE_KEY = 'kackroyale_save';
@@ -104,6 +105,11 @@ function sanitize(data) {
   d.crystals = Math.max(0, Math.floor(+d.crystals || 0));
   d.player.level = Math.max(1, Math.floor(+d.player.level || 1));
   if (!d.arena.unlocked.includes('kloake')) d.arena.unlocked.unshift('kloake');
+  // the biome order changed with the sewer update: a finished biome always unlocks the one after it
+  BIOME_ORDER.forEach((id, i) => {
+    const next = BIOME_ORDER[i + 1];
+    if (next && d.arena.completed[id] && !d.arena.unlocked.includes(next)) d.arena.unlocked.push(next);
+  });
   d.fusion.names = d.fusion.names.filter((n) => typeof n === 'string').slice(-500);
   d.fusion.history = d.fusion.history.filter(isObj).slice(-100);
   d.highscores = d.highscores.filter(isObj).slice(0, 10);

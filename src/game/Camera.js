@@ -28,9 +28,11 @@ export class ThirdPersonCamera {
     );
     // keep the camera inside the arena walls
     const b = this.bounds;
-    c.position.x = Math.max(b.minX + 0.6, Math.min(b.maxX - 0.6, c.position.x));
-    c.position.z = Math.max(b.minZ + 0.6, Math.min(b.maxZ - 0.6, c.position.z));
+    // 1.3 m off the walls so the camera never ends up inside the wall pipes
+    c.position.x = Math.max(b.minX + 1.3, Math.min(b.maxX - 1.3, c.position.x));
+    c.position.z = Math.max(b.minZ + 1.3, Math.min(b.maxZ - 1.3, c.position.z));
     c.position.y = Math.max(0.6, c.position.y);
+    if (this.ceiling) c.position.y = Math.min(c.position.y, this.ceiling(c.position.x, c.position.z));
     if (this.shakeAmt > 0) {
       this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5);
       c.position.x += (Math.random() - 0.5) * this.shakeAmt;

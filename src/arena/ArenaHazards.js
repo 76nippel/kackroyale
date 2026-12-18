@@ -1,7 +1,7 @@
 // Arena 2.0 hazards: river with bridges and moving platforms, trapdoors, explosive barrels, loot crates,
 // a rotating sweeper, teleporters, poison vents, hidden crystals, boss puddles and biome decoration.
 import * as THREE from 'three';
-import { mat, basicMat, pixelTexture, emojiSprite, disposeObject } from '../render/ps1.js';
+import { mat, shinyMat, basicMat, pixelTexture, emojiSprite, disposeObject } from '../render/ps1.js';
 import { rollLoot } from '../inventory/FoodDatabase.js';
 
 const RIVER = { minZ: -3.6, maxZ: -0.6 };
@@ -29,7 +29,6 @@ export class ArenaHazards {
     this.buildTeleporters();
     this.buildVents();
     this.buildCollectibles();
-    buildBiomeDecor(this.scene, arena.biomeId, half);
   }
 
   // ---------- build ----------
@@ -46,11 +45,38 @@ export class ArenaHazards {
     }, 1);
     tex.repeat.set(16, 1);
     this.riverTex = tex;
-    this.riverMat = mat('#ffffff', { map: tex, emissive: new THREE.Color(r.emissive), emissiveMap: tex });
-    const river = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, RIVER.maxZ - RIVER.minZ), this.riverMat);
+    // shiny, slightly see-through water whose vertices roll in waves (see updateWater)
+    this.riverMat = isVoid
+      ? mat('#ffffff', { map: tex, emissive: new THREE.Color(r.emissive), emissiveMap: tex })
+      : shinyMat('#ffffff', { map: tex, emissive: new THREE.Color(r.emissive), emissiveMap: tex, shininess: 90, specular: new THREE.Color('#9affc0'), transparent: true, opacity: 0.9 });
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, RIVER.maxZ - RIVER.minZ, isVoid ? 1 : 64, isVoid ? 1 : 4), this.riverMat);
     river.rotation.x = -Math.PI / 2;
     river.position.set(0, isVoid ? -0.3 : 0.03, (RIVER.minZ + RIVER.maxZ) / 2);
     this.scene.add(river);
+    this.river = river;
+    this.riverBaseY = river.position.y;
+    if (!isVoid) {
+      // a dark channel bed shows when the floodgate drains the canal
+      const bed = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, RIVER.maxZ - RIVER.minZ), mat('#1a1610'));
+      bed.rotation.x = -Math.PI / 2;
+      bed.position.set(0, -0.35, river.position.z);
+      this.scene.add(bed);
+      // foam along both banks
+      const foamMat = basicMat(r.foam || '#ffffff', { transparent: true, opacity: 0.35, depthWrite: false });
+      for (const z of [RIVER.minZ + 0.12, RIVER.maxZ - 0.12]) {
+        const f = new THREE.Mesh(new THREE.PlaneGeometry(H * 2, 0.22), foamMat);
+        f.rotation.x = -Math.PI / 2;
+        f.position.set(0, 0.06, z);
+        this.scene.add(f);
+      }
+      this.foamMat = foamMat;
+    }
+    // grates that slide over the channel while the floodgate is shut (a safe crossing everywhere)
+    const kit = this.a.kit;
+    this.gateCover = new THREE.Mesh(new THREE.BoxGeometry(H * 2, 0.08, RIVER.maxZ - RIVER.minZ), kit.mats.grate);
+    this.gateCover.position.set(0, 0.08, river.position.z);
+    this.gateCover.visible = false;
+    this.scene.add(this.gateCover);
     if (isVoid) {
       // a pit: dark sides so it reads as a hole
       for (const z of [RIVER.minZ, RIVER.maxZ]) {
@@ -88,7 +114,7 @@ export class ArenaHazards {
 
   buildTrapdoors() {
     for (const [x, z] of [[-20, 12], [22, -12], [-6, 26]]) {
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.06, 2.8), mat('#3a3a3a'));
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.06, 2.8), this.a.kit.mats.rust);
       frame.position.set(x, 0.02, z);
       this.scene.add(frame);
       const hole = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), basicMat('#000000'));
@@ -99,7 +125,8 @@ export class ArenaHazards {
       for (const s of [-1, 1]) {
         const pivot = new THREE.Group();
         pivot.position.set(x + s * 1.15, 0.07, z);
-        const d = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 2.3), mat('#6a5a4a', { emissive: new THREE.Color('#000000') }));
+        // a rusty floor grate: the shaft below stays visible through the bars
+        const d = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 2.3), mat('#ffffff', { map: this.a.kit.tex.grate, transparent: true, alphaTest: 0.5, emissive: new THREE.Color('#000000') }));
         d.position.x = -s * 0.575;
         pivot.add(d);
         this.scene.add(pivot);
@@ -192,14 +219,21 @@ export class ArenaHazards {
     const n = this.biome.river.kind === 'acid' ? 5 : 3;
     const spots = [[-10, 20], [12, -18], [24, 14], [-22, 0], [0, -14]].slice(0, n);
     for (const [x, z] of spots) {
-      const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 0.3, 8), mat('#3a3a2a'));
+      const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 0.3, 8), this.a.kit.mats.rust);
       vent.position.set(x, 0.15, z);
       this.scene.add(vent);
+      // a steam valve: short standpipe with a red wheel
+      const kit = this.a.kit;
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.9, 6), kit.mats.pipe);
+      stand.position.set(x + 0.7, 0.45, z);
+      this.scene.add(stand);
+      const wheel = kit.valveWheel(new THREE.Vector3(x + 0.7, 1.15, z), new THREE.Vector3(0, 1, 0));
+      this.scene.add(wheel);
       const grate = new THREE.Mesh(new THREE.CircleGeometry(0.5, 8), basicMat('#0a0a0a'));
       grate.rotation.x = -Math.PI / 2;
       grate.position.set(x, 0.31, z);
       this.scene.add(grate);
-      this.vents.push({ x, z, timer: 3 + Math.random() * 6, cloud: 0 });
+      this.vents.push({ x, z, wheel, timer: 3 + Math.random() * 6, cloud: 0 });
     }
   }
 
@@ -277,8 +311,8 @@ export class ArenaHazards {
     const a = this.a;
     const p = a.player;
     this.time += dt;
-    this.riverTex.offset.x += dt * (this.biome.river.kind === 'void' ? 0.02 : 0.15);
-    this.riverMat.emissiveIntensity = 0.7 + Math.sin(this.time * 2) * 0.3;
+    const shut = (a.env?.floodgate || 0) > 0; // floodgate switch: canal drained and covered
+    this.updateWater(dt, shut);
 
     // moving platforms carry whatever stands on them
     for (const pl of this.platforms) {
@@ -291,16 +325,19 @@ export class ArenaHazards {
 
     // river
     const kind = this.biome.river.kind;
-    if (!p.dead && p.y < 0.25 && this.inRiver(p.pos)) {
+    const CURRENT = 5; // the sewage flows towards +x and drags everything along
+    if (!shut && !p.dead && p.y < 0.25 && this.inRiver(p.pos)) {
       if (kind === 'void') this.fall(p);
       else {
         p.hazardSlow = kind === 'sewage' ? 0.6 : 0.85;
+        p.external.x += CURRENT * 6 * dt;
         if (!(kind === 'sewage' && p.slimeImmune)) this.hurtTick(p, this.biome.river.dps * dt);
         if (Math.random() < dt * 10) a.particles.emit(p.pos.clone().setY(0.3), { count: 1, color: [this.biome.river.color, this.biome.river.emissive], speed: 1, gravity: -2, life: 0.5, size: 0.2 });
       }
     } else p.hazardSlow = 1;
     for (const e of a.enemies) {
-      if (e.dead || e.isBoss || e.y > 0.2 || !this.inRiver(e.pos)) continue;
+      if (shut || e.dead || e.isBoss || e.y > 0.2 || !this.inRiver(e.pos)) continue;
+      if (kind !== 'void') e.knock.x += CURRENT * 6 * dt;
       if (kind === 'void') { a.particles.emit(e.pos.clone().setY(0.3), { count: 20, color: ['#8a6aff', '#ffffff'], speed: 3, life: 0.6, size: 0.2 }); a.combat.killEnemy(e, false); }
       else a.combat.tickDamage(e, this.biome.river.dps * 0.5 * dt, this.biome.river.color);
     }
@@ -312,6 +349,29 @@ export class ArenaHazards {
     this.updatePools(dt);
     this.updateCollectibles(dt);
     this.updateAmbient(dt);
+  }
+
+  updateWater(dt, shut) {
+    const void_ = this.biome.river.kind === 'void';
+    this.riverTex.offset.x += dt * (void_ ? 0.02 : shut ? 0 : 0.15);
+    this.riverMat.emissiveIntensity = 0.7 + Math.sin(this.time * 2) * 0.3;
+    // drain / refill and slide the grates over the channel
+    this.drain = THREE.MathUtils.clamp((this.drain || 0) + (shut ? dt : -dt) * 0.8, 0, 1);
+    this.river.position.y = this.riverBaseY - this.drain * 0.3;
+    this.gateCover.visible = this.drain > 0.05;
+    this.gateCover.scale.z = Math.max(0.01, this.drain);
+    if (void_) return;
+    if (this.foamMat) this.foamMat.opacity = 0.35 * (1 - this.drain);
+    // rolling waves (the plane's local z is world up)
+    const pos = this.river.geometry.attributes.position;
+    const t = this.time;
+    const amp = 0.07 * (1 - this.drain);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i);
+      pos.setZ(i, (Math.sin(x * 0.7 - t * 3) + Math.sin(x * 0.23 + y * 2 + t * 1.7)) * amp);
+    }
+    pos.needsUpdate = true;
+    this.river.geometry.computeVertexNormals();
   }
 
   // damage over time to the player in small chunks
@@ -406,16 +466,18 @@ export class ArenaHazards {
 
   updateVents(dt) {
     const a = this.a;
+    const gas = this.biome.sewer.gas;
     const p = a.player;
     for (const vt of this.vents) {
       vt.timer -= dt;
-      if (vt.timer <= 0) { vt.timer = 7 + Math.random() * 4; vt.cloud = 3.5; a.audio.play('fart', { power: 0.8 }); }
-      if (vt.timer < 1 && Math.random() < 0.4) a.particles.emit(new THREE.Vector3(vt.x, 0.4, vt.z), { count: 1, color: '#9b4dd1', speed: 0.5, gravity: -2, life: 0.5, size: 0.15 });
+      if (vt.timer <= 0) { vt.timer = 7 + Math.random() * 4; vt.cloud = 3.5; a.audio.play('steam'); }
+      if (vt.timer < 1.2) vt.wheel.rotateZ(dt * 8); // the valve spins up before it blows
+      if (vt.timer < 1 && Math.random() < 0.4) a.particles.emit(new THREE.Vector3(vt.x, 0.4, vt.z), { count: 1, color: gas, speed: 0.5, gravity: -2, life: 0.5, size: 0.15 });
       if (vt.cloud <= 0) continue;
       vt.cloud -= dt;
-      if (Math.random() < 0.8) a.particles.emit(new THREE.Vector3(vt.x, 0.6, vt.z), { count: 3, color: ['#9b4dd1', '#6ab82a', '#c8e03a'], speed: 1.2, gravity: -0.8, life: 1.2, size: 0.45, radius: 1.8, drag: 1.5 });
+      if (Math.random() < 0.8) a.particles.emit(new THREE.Vector3(vt.x, 0.6, vt.z), { count: 3, color: [gas, '#d8d8d0', '#9a9a90'], speed: 1.6, up: 1, gravity: -1.4, life: 1.4, size: 0.5, radius: 1.4, drag: 1.5 });
       if (!p.dead && Math.hypot(p.pos.x - vt.x, p.pos.z - vt.z) < 3 && p.y < 2) this.hurtTick(p, 9 * dt);
-      for (const e of a.enemies) if (!e.dead && Math.hypot(e.pos.x - vt.x, e.pos.z - vt.z) < 3) a.combat.tickDamage(e, 12 * dt, '#9b4dd1');
+      for (const e of a.enemies) if (!e.dead && Math.hypot(e.pos.x - vt.x, e.pos.z - vt.z) < 3) a.combat.tickDamage(e, 12 * dt, gas);
     }
   }
 
@@ -464,76 +526,4 @@ export class ArenaHazards {
       a.particles.emit(pos, { count: 1, color: amb.color, speed: 0.2, gravity: amb.gravity, life: 2.5, size: 0.1 });
     }
   }
-}
-
-// Per-biome decoration along the walls (no colliders: purely atmosphere).
-export function buildBiomeDecor(scene, biomeId, H) {
-  const g = new THREE.Group();
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  const alongWalls = (n, fn) => {
-    for (let i = 0; i < n; i++) {
-      const side = i % 4;
-      const t = rnd(-H + 2, H - 2);
-      const pos = side === 0 ? [t, H - 0.8] : side === 1 ? [t, -H + 0.8] : side === 2 ? [H - 0.8, t] : [-H + 0.8, t];
-      if (side === 1 && Math.abs(t) < 4) continue; // keep the cracked wall visible
-      fn(pos[0], pos[1], i);
-    }
-  };
-  if (biomeId === 'kloake') {
-    const pipeMat = mat('#6a7a6a');
-    alongWalls(14, (x, z) => {
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 5, 6), pipeMat);
-      pipe.position.set(x, 2.5, z);
-      g.add(pipe);
-      const drip = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.25, 0.4, 5), mat('#5aff2a', { emissive: new THREE.Color('#1a6a0a') }));
-      drip.position.set(x, 0.2, z);
-      g.add(drip);
-    });
-  } else if (biomeId === 'lava') {
-    const rock = mat('#2a1a14', { emissive: new THREE.Color('#3a0a00') });
-    alongWalls(22, (x, z) => {
-      const c = new THREE.Mesh(new THREE.ConeGeometry(rnd(0.5, 1.2), rnd(1.5, 4), 5), rock);
-      c.position.set(x, 1, z);
-      g.add(c);
-    });
-  } else if (biomeId === 'gift') {
-    alongWalls(20, (x, z, i) => {
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 1.4, 6), mat('#e0d8b0'));
-      stem.position.set(x, 0.7, z);
-      g.add(stem);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), mat(i % 2 ? '#9b4dd1' : '#b6ff00', { emissive: new THREE.Color(i % 2 ? '#2a0a4a' : '#2a4a00') }));
-      cap.position.set(x, 1.3, z);
-      g.add(cap);
-    });
-  } else if (biomeId === 'daemon') {
-    const flesh = mat('#a03a4a', { emissive: new THREE.Color('#2a0008') });
-    for (let i = 0; i < 6; i++) {
-      const rib = new THREE.Mesh(new THREE.TorusGeometry(H - 1, 0.5, 5, 24, Math.PI), flesh);
-      rib.position.set(0, 0, -H + 4 + i * 11);
-      rib.scale.y = 0.5;
-      g.add(rib);
-    }
-    alongWalls(12, (x, z) => {
-      const vein = new THREE.Mesh(new THREE.SphereGeometry(rnd(0.6, 1.2), 7, 5), flesh);
-      vein.position.set(x, rnd(0.5, 3), z);
-      g.add(vein);
-    });
-  } else if (biomeId === 'galaxie') {
-    for (let i = 0; i < 14; i++) {
-      const ast = new THREE.Mesh(new THREE.DodecahedronGeometry(rnd(0.6, 2), 0), mat('#4a4a6a'));
-      const a = (i / 14) * Math.PI * 2;
-      ast.position.set(Math.cos(a) * (H + 6), rnd(4, 14), Math.sin(a) * (H + 6));
-      g.add(ast);
-    }
-    const stars = new THREE.BufferGeometry();
-    const pts = [];
-    for (let i = 0; i < 400; i++) pts.push(rnd(-120, 120), rnd(10, 80), rnd(-120, 120));
-    stars.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    g.add(new THREE.Points(stars, new THREE.PointsMaterial({ color: '#ffffff', size: 0.6 })));
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(14, 16, 12), mat('#8a4aff', { emissive: new THREE.Color('#2a0a5a') }));
-    planet.position.set(-60, 40, -90);
-    g.add(planet);
-  }
-  scene.add(g);
-  return g;
 }

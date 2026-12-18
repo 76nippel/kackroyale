@@ -1,6 +1,6 @@
 // The arena mode: biome world, waves, bosses, loot, traps, hazards, events, secret room and run results.
 import * as THREE from 'three';
-import { mat, basicMat, pixelTexture, tileTexture, grimeTexture, emojiSprite, disposeObject } from '../render/ps1.js';
+import { mat, basicMat, pixelTexture, tileTexture, emojiSprite, disposeObject } from '../render/ps1.js';
 import { Particles } from '../render/Particles.js';
 import { ThirdPersonCamera } from './Camera.js';
 import { Player } from './Player.js';
@@ -11,6 +11,8 @@ import { MUTATIONS } from '../creatures/MutationSystem.js';
 import { buildToilet } from '../lobby/Lobby.js';
 import { getBiome, bossForWave } from '../arena/ArenaBiomeDatabase.js';
 import { ArenaHazards } from '../arena/ArenaHazards.js';
+import { SewerKit } from '../arena/SewerKit.js';
+import { SewerEnvironment } from '../arena/SewerEnvironment.js';
 import { ArenaEvents } from '../arena/ArenaEvents.js';
 
 const HALF = 32;
@@ -50,9 +52,11 @@ export class Arena {
     this.combat = new CombatSystem(this);
     this.buildWorld();
     this.hazards = new ArenaHazards(this, HALF);
+    this.env = new SewerEnvironment(this, HALF, SECRET);
     this.events = new ArenaEvents(this);
     this.player = new Player(this, creature, this.save);
     this.cam = new ThirdPersonCamera(game.aspect, this.bounds);
+    this.cam.ceiling = (x, z) => this.env.ceilingAt(x, z) - 0.8;
     this.cam.target.set(0, 0, 8);
     this.camera = this.cam.camera;
     this.run = { kills: 0, bossKills: 0, items: {}, itemCount: 0, currency: 0, score: 0, xp: 0, wave: 0, secretFound: false, chestOpened: false, startTime: 0, crystals: 0, eliteKills: 0, events: 0, mult: 1, mainBossKilled: false, secretCrystals: 0 };
@@ -92,13 +96,10 @@ export class Arena {
     const moon = new THREE.DirectionalLight(B.sun, B.sunI);
     moon.position.set(10, 30, 15);
     s.add(moon);
-    for (const [x, z, c] of [[-20, -18, B.lights[0]], [18, 14, B.lights[1]], [0, 0, B.lights[2]], [0, -38, B.lights[3]]]) {
-      const l = new THREE.PointLight(c, 40, 22, 1.5);
-      l.position.set(x, 5, z);
-      s.add(l);
-    }
-
-    const floorTex = pixelTexture(64, tileTexture(B.floor[0], B.floor[1], 64, 4, 30), HALF / 2);
+    // lamps, vault, pipes and props come from the SewerEnvironment; walls and floor share its textures
+    this.kit = new SewerKit(B.sewer);
+    const repeatTex = (t, x, y) => { const c = t.clone(); c.repeat.set(x, y); c.needsUpdate = true; return c; };
+    const floorTex = repeatTex(this.kit.tex.floor, HALF / 2, HALF / 2);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), mat('#ffffff', { map: floorTex }));
     floor.rotation.x = -Math.PI / 2;
     s.add(floor);
@@ -107,9 +108,7 @@ export class Arena {
     secretFloor.position.set(0, 0.002, -37.5);
     s.add(secretFloor);
 
-    const wallTex = pixelTexture(64, grimeTexture(B.wall[0], B.wall[1]), 1);
-    wallTex.repeat.set(8, 1);
-    const wallMat = mat('#ffffff', { map: wallTex });
+    const wallMat = mat('#ffffff', { map: repeatTex(this.kit.tex.brick, 16, 1.25) });
     const y = WALL_H / 2;
     // outer walls (north wall has a cracked gap into the secret room)
     this.addBox(0, y, HALF + 0.5, HALF * 2 + 2, WALL_H, 1, wallMat);
@@ -125,7 +124,7 @@ export class Arena {
     this.addBox(0, y, SECRET.minZ - 0.5, 14, WALL_H, 1, wallMat);
     // breakable cracked wall
     const crackTex = pixelTexture(32, (ctx, sz) => {
-      ctx.fillStyle = B.wall[0]; ctx.fillRect(0, 0, sz, sz);
+      ctx.fillStyle = B.sewer.brick; ctx.fillRect(0, 0, sz, sz);
       ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(4, 2); ctx.lineTo(14, 12); ctx.lineTo(10, 20); ctx.lineTo(20, 30); ctx.moveTo(14, 12); ctx.lineTo(28, 8); ctx.stroke();
       ctx.fillStyle = '#7a4a21'; ctx.fillRect(18, 18, 6, 6);
@@ -140,10 +139,10 @@ export class Arena {
     s.add(hint);
 
     // pillars
-    const pillarMat = mat('#ffffff', { map: pixelTexture(64, tileTexture(B.pillar[0], B.pillar[1], 64, 2, 20), 1) });
+    const pillarMat = mat('#ffffff', { map: repeatTex(this.kit.tex.brick, 1, 1) });
     for (const [px, pz] of [[-12, -12], [12, -12], [-12, 12], [12, 12], [-23, 0], [23, 0], [0, -21], [0, 23]]) {
       this.addBox(px, 2, pz, 2.4, 4, 2.4, pillarMat);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(3, 0.4, 3), mat('#5a5a4a'));
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(3, 0.4, 3), this.kit.mats.metal);
       cap.position.set(px, 4.2, pz);
       s.add(cap);
     }
@@ -473,6 +472,7 @@ export class Arena {
   // ---------- secret room / breakables ----------
   hitBreakables(point, range, dmg) {
     this.hazards.hit(point, range, dmg);
+    this.env?.hit(point);
     const w = this.crackWall;
     if (w && w.hp > 0) {
       const cx = Math.max(w.minX, Math.min(point.x, w.maxX));
@@ -734,6 +734,7 @@ export class Arena {
     this.updatePortal(dt);
     this.updateBossPortal(dt);
     this.hazards.update(dt);
+    this.env.update(dt);
     this.events.update(dt);
     const pool = !this.player.dead && this.player.y < 0.2 ? this.poolAt(this.player.pos) : null;
     if (pool) this.hazards.hurtTick(this.player, (pool.kind === 'poison' ? 6 : 12) * dt);

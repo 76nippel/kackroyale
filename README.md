@@ -43,7 +43,8 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 - **11 Mutationen** inkl. Salmonellen und Hämorrhoiden, **22 Mutationskombinationen** mit eigenen Arten
 - **Fusionslabor**: 2 Slots, 5 Fusionsstufen (45/30/15/8/2 %, verbesserbar durch Level, Kristalle, Material, Upgrade), 12 Rezepte, Duplikat-Varianten, Historie, 9-stufige Animation
 - **KACKROYALE MARKET** mit zwei Währungen (Kackcoins 🪙, Mutationskristalle 💠): 11 Kategorien, Kaufbestätigung, Vorrat, Ausverkauft, Tages-, Sonder- und Wochenangebote, Gratis-Belohnung, Verkaufen
-- **Arena 2.0**: 5 Biome (Kloaken-Katakomben, Lava-Toilette, Gift-Sumpf, Dämonen-Darm, Galaktischer Abort) mit eigener Beleuchtung, Musik, Gegnern und Flüssen; bewegliche Plattformen, Falltüren, Explosionsfässer, Kisten, Rotations-Feger, Teleporter, Giftschlote, versteckte Kristalle, Boss-Portale
+- **Arena 2.0 – Kanalisation**: 5 Kanalisations-Biome (Der alte Hauptkanal, Die Giftgrube, Die Industrie-Kanalisation, Der vergessene Untergrund, Der Königsschacht) mit eigener Beleuchtung, Musik, Gegnern und Abwasserkanal; bewegliche Plattformen, Gitter-Falltüren, Explosionsfässer, Kisten, Rotations-Feger, Teleporter, Dampfventile, versteckte Kristalle, Boss-Portale
+- **Kanalisations-Umgebung** (`src/arena/SewerKit.js`, `SewerEnvironment.js`): Backstein-Gewölbe, Rohre mit Flanschen, Laufstege, Leitern, Seitentunnel, Schachtdeckel, Risse und Moos; Kanal mit Wellen, Schaum und Strömung; Wasserfälle aus Lecks, Treibmüll, flackernde Käfiglampen, Warnleuchten, Lichtschächte; berstende Rohre (Abwasserstrahl schiebt und schadet), Funken aus kaputter Elektrik, einstürzende Decke, Schleusen-Schalter (Hebel schlagen: Kanal wird 20 s trockengelegt und mit Gittern abgedeckt), Biom-Requisiten (Maschinen, Zahnräder, Ruinen, Runen, Pilze, Riesenrohre) und Übergangstunnel zum nächsten Biom
 - **8 Bosse** mit zwei Phasen (5 neue: Kloakenkönig, Lava-Darmzerstörer, Salmonellen-Satan, Hämorrhoiden-Colossus, Galaktischer Abortgott), **10 Gegnertypen**, Elite-Gegner
 - **7 Arena-Events** (Goldregen, Elite-Invasion, Gefahrenzone, Meteore, Schatzkammer, Doppelte Punkte, Kristallregen)
 - **60+ Gegenstände** mit Preis, Stapelgröße und Verwendung, darunter Fusionskern, DNA-Probe, Kosmischer Kristall, Legendäre Toilettenessenz
@@ -57,7 +58,7 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 src/
   main.js
   game/       Game, Arena, Player, Enemy, CombatSystem, Camera, Input
-  arena/      ArenaBiomeDatabase, ArenaHazards, ArenaEvents, BossSystem, BiomeEnemies
+  arena/      ArenaBiomeDatabase, SewerKit, SewerEnvironment, ArenaHazards, ArenaEvents, BossSystem, BiomeEnemies
   fusion/     FusionDatabase, FusionSystem, FusionAnimation, FusionUI
   shop/       ShopDatabase, Shop, ShopUI
   progression/ DailyQuestSystem

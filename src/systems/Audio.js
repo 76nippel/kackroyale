@@ -237,6 +237,10 @@ export class AudioSystem {
         break;
       case 'arenaEvent': [0, 12, 0, 12].forEach((n, i) => this.osc('square', NOTE(69 + n), NOTE(69 + n), 0.12, 0.14, i * 0.13)); break;
       case 'crystal': this.osc('sine', 1800, 2400, 0.25, 0.18); this.osc('triangle', 2700, 3600, 0.3, 0.12, 0.08); break;
+      case 'drip': this.osc('sine', 1400 * r(), 500, 0.12, 0.06); break;
+      case 'rumble': this.noiseBurst(1.8, 120, 0.8, 0.22, 'lowpass', 0, 50); this.osc('sine', 45, 30, 1.6, 0.18); break;
+      case 'spark': this.noiseBurst(0.08, 5000, 2, 0.08, 'highpass'); this.osc('square', 2400 * r(), 900, 0.05, 0.05); break;
+      case 'steam': this.noiseBurst(1.2, 2500, 0.6, 0.16, 'highpass', 0, 4000); break;
       case 'teleport': this.osc('sine', 300, 1800, 0.4, 0.2); this.noiseBurst(0.4, 3000, 2, 0.1, 'bandpass', 0, 800); break;
       default: break;
     }

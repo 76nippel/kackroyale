@@ -204,9 +204,18 @@ test('arena biomes: data, boss rotation, unlocking', async () => {
   assert.equal(r.unlocked, null);
   r = recordBiomeRun(s, 'kloake', { wave: 6, score: 500, mainBossKilled: true, bossKills: 1 });
   assert.ok(r.completedNow);
-  assert.equal(r.unlocked, 'lava');
-  assert.deepEqual(s.arena.unlocked, ['kloake', 'lava']);
+  assert.equal(r.unlocked, 'gift');
+  assert.deepEqual(s.arena.unlocked, ['kloake', 'gift']);
   assert.equal(s.arena.best.kloake, 900);
   assert.equal(recordBiomeRun(s, 'kloake', { wave: 1, score: 1, mainBossKilled: true, bossKills: 1 }).completedNow, false);
   assert.ok(bossReward('galaxie', true).crystals > bossReward('kloake', true).crystals);
+});
+
+test('old saves: completed biome unlocks the next one in the new order', () => {
+  const old = defaultSave();
+  old.arena.unlocked = ['kloake', 'lava'];
+  old.arena.completed = { kloake: true };
+  const s = deserialize(serialize(old));
+  assert.ok(s.arena.unlocked.includes('gift'));
+  assert.ok(s.arena.unlocked.includes('lava'));
 });
