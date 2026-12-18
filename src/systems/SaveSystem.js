@@ -1,6 +1,6 @@
 // Versioned, defensive localStorage save system with backup and migration.
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const SAVE_KEY = 'kackroyale_save';
 export const BACKUP_KEY = 'kackroyale_save_backup';
 
@@ -38,10 +38,21 @@ export function defaultSave() {
     activeCreature: null,
     kackdex: { discovered: {}, mutationsSeen: [] },
     upgrades: {},
-    currency: 25,
+    currency: 25, // Kackcoins
+    crystals: 3, // Mutationskristalle
+    player: { level: 1, xp: 0 },
     highscores: [],
     achievements: {},
-    stats: { runs: 0, kills: 0, bossKills: 0, produced: 0, evolutions: 0, itemsCollected: 0, secretsFound: 0, fusions: 0, bestWave: 0, playTime: 0 },
+    stats: {
+      runs: 0, kills: 0, bossKills: 0, produced: 0, evolutions: 0, itemsCollected: 0, secretsFound: 0, fusions: 0, bestWave: 0, playTime: 0,
+      eliteKills: 0, shopBuys: 0, coinsEarned: 0, crystalsEarned: 0, legendaryFusions: 0, questsDone: 0, eventsSeen: 0,
+    },
+    shop: { bought: {}, lastFree: -1 },
+    fusion: { names: [], history: [] },
+    quests: { day: -1, week: -1, daily: [], weekly: [] },
+    arena: { selected: 'kloake', unlocked: ['kloake'], completed: {}, best: {}, bossKills: {}, waveBest: {} },
+    cosmetics: { skins: [], accessories: [] },
+    boosters: { coins: 0, xp: 0, luck: 0, elite: 0 },
     settings: { volume: 0.7, music: 0.45, pixel: true, sensitivity: 1, invertY: false },
     nextUid: 1,
     tutorialSeen: false,
@@ -78,11 +89,23 @@ function sanitize(data) {
       traits: Array.isArray(c.traits) ? c.traits.filter((m) => typeof m === 'string') : [],
       bonus: mergeDefaults({ hp: 0, atk: 0, spd: 0, size: 0 }, c.bonus),
       fed: isObj(c.fed) ? c.fed : {}, kills: +c.kills || 0, born: +c.born || Date.now(),
+      fusionName: typeof c.fusionName === 'string' ? c.fusionName.slice(0, 48) : null,
+      fusionTier: typeof c.fusionTier === 'string' ? c.fusionTier : null,
+      fusionCount: Math.max(0, Math.floor(+c.fusionCount || 0)),
+      parents: Array.isArray(c.parents) ? c.parents.filter((x) => typeof x === 'string').slice(0, 2) : null,
+      variant: Math.max(0, Math.min(5, Math.floor(+c.variant || 0))),
+      skin: typeof c.skin === 'string' ? c.skin : null,
+      accessory: typeof c.accessory === 'string' ? c.accessory : null,
     }));
   const maxUid = d.creatures.reduce((m, c) => Math.max(m, c.uid), 0);
   d.nextUid = Math.max(d.nextUid, maxUid + 1);
   if (!d.creatures.some((c) => c.uid === d.activeCreature)) d.activeCreature = d.creatures[0]?.uid ?? null;
   d.currency = Math.max(0, Math.floor(+d.currency || 0));
+  d.crystals = Math.max(0, Math.floor(+d.crystals || 0));
+  d.player.level = Math.max(1, Math.floor(+d.player.level || 1));
+  if (!d.arena.unlocked.includes('kloake')) d.arena.unlocked.unshift('kloake');
+  d.fusion.names = d.fusion.names.filter((n) => typeof n === 'string').slice(-500);
+  d.fusion.history = d.fusion.history.filter(isObj).slice(-100);
   d.highscores = d.highscores.filter(isObj).slice(0, 10);
   d.version = SAVE_VERSION;
   return d;
@@ -95,6 +118,12 @@ const MIGRATIONS = {
     if (d.klopapier !== undefined && d.currency === undefined) d.currency = d.klopapier;
     delete d.klopapier;
     d.version = 2;
+    return d;
+  },
+  2: (d) => {
+    // v3: Klopapier became Kackcoins (same field), new Mutationskristalle; old players get a welcome gift
+    d.crystals = 5;
+    d.version = 3;
     return d;
   },
 };
@@ -151,8 +180,7 @@ function defaultStorage() {
 export class SaveSystem {
   constructor(storage = defaultStorage()) {
     this.storage = storage;
-    if (storage.memoryOnly) this.lastError = 'Browser-Speicher nicht verfügbar: Fortschritt geht beim Schließen verloren.';
-    this.lastError = null;
+    this.lastError = storage.memoryOnly ? 'Browser-Speicher nicht verfügbar: Fortschritt geht beim Schließen verloren.' : null;
   }
 
   load() {

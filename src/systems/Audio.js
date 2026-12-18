@@ -16,6 +16,37 @@ const TRACKS = {
     lead: [69, null, 72, 69, 76, null, 74, 72, 67, null, 71, 67, 68, 71, 74, 76],
     wave: 'sawtooth',
   },
+  // biome tracks
+  kloake: {
+    bpm: 140,
+    bass: [33, null, 33, 45, 31, null, 31, 43, 29, null, 29, 41, 31, 32, 33, null],
+    lead: [69, 72, null, 69, 67, null, 64, null, 65, 67, null, 69, 72, null, 71, 69],
+    wave: 'square',
+  },
+  lava: {
+    bpm: 156,
+    bass: [28, 28, 40, 28, 31, 31, 43, 31, 26, 26, 38, 26, 27, 27, 39, 30],
+    lead: [64, null, 67, 70, 69, null, 67, 64, 62, null, 65, 62, 63, 67, 70, 72],
+    wave: 'sawtooth',
+  },
+  gift: {
+    bpm: 128,
+    bass: [35, null, 35, 38, null, 35, 41, null, 34, null, 34, 37, null, 34, 40, null],
+    lead: [71, 70, null, 71, 74, null, 73, null, 70, 69, null, 70, 73, null, 74, 77],
+    wave: 'triangle',
+  },
+  daemon: {
+    bpm: 172,
+    bass: [26, 26, 38, 26, 27, 27, 39, 27, 26, 26, 38, 26, 25, 25, 37, 29],
+    lead: [62, 63, null, 62, 69, null, 68, null, 62, 63, null, 65, 68, 69, 71, 74],
+    wave: 'sawtooth',
+  },
+  galaxie: {
+    bpm: 120,
+    bass: [36, null, null, 43, null, null, 40, null, 33, null, null, 40, null, null, 38, null],
+    lead: [72, 76, 79, null, 83, null, 79, 76, 74, 77, 81, null, 84, null, 81, 77],
+    wave: 'triangle',
+  },
   boss: {
     bpm: 168,
     bass: [29, 29, 41, 29, 30, 30, 42, 30, 29, 29, 41, 29, 28, 28, 40, 31],
@@ -190,6 +221,23 @@ export class AudioSystem {
       case 'trap': this.osc('square', 300, 100, 0.1, 0.15); this.noiseBurst(0.1, 3000, 1, 0.1, 'highpass'); break;
       case 'geyser': this.noiseBurst(1.0, 500, 0.6, 0.3, 'lowpass', 0, 2500); break;
       case 'death': [12, 7, 3, 0, -5].forEach((n, i) => this.osc('square', NOTE(60 + n), NOTE(60 + n), 0.3, 0.15, i * 0.18)); this.fart(1.5); break;
+      case 'rareBuy': [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => this.osc('triangle', NOTE(72 + n), NOTE(72 + n), 0.25, 0.18, i * 0.06)); this.play('coin'); break;
+      case 'fusionStart': this.osc('sawtooth', 60, 480, 2.2, 0.2); this.osc('sine', 40, 240, 2.2, 0.3); this.noiseBurst(2.0, 300, 2, 0.15, 'bandpass', 0, 4000); break;
+      case 'fusionSuccess': [0, 4, 7, 12, 7, 12, 16].forEach((n, i) => this.osc('square', NOTE(60 + n), NOTE(60 + n), 0.22, 0.13, i * 0.08)); break;
+      case 'fusionLegendary':
+        [0, 4, 7, 12, 16, 19, 24, 28].forEach((n, i) => this.osc('square', NOTE(60 + n), NOTE(60 + n), 0.3, 0.12, i * 0.07));
+        [0, 4, 7].forEach((n) => this.osc('sawtooth', NOTE(48 + n), NOTE(48 + n), 1.6, 0.1, 0.6));
+        this.noiseBurst(1.2, 6000, 1, 0.08, 'highpass', 0.5);
+        break;
+      case 'discover': [0, 7, 12, 19].forEach((n, i) => this.osc('triangle', NOTE(67 + n), NOTE(67 + n), 0.35, 0.18, i * 0.11)); break;
+      case 'newMutation': this.osc('sawtooth', 200, 1600, 0.6, 0.15); [0, 6, 12].forEach((n, i) => this.osc('square', NOTE(62 + n), NOTE(62 + n), 0.25, 0.12, 0.4 + i * 0.1)); break;
+      case 'bossDefeated':
+        [0, 4, 7, 12].forEach((n, i) => this.osc('square', NOTE(55 + n), NOTE(55 + n), 0.3, 0.16, i * 0.15));
+        [12, 16, 19, 24].forEach((n) => this.osc('triangle', NOTE(55 + n), NOTE(55 + n), 1.4, 0.12, 0.65));
+        break;
+      case 'arenaEvent': [0, 12, 0, 12].forEach((n, i) => this.osc('square', NOTE(69 + n), NOTE(69 + n), 0.12, 0.14, i * 0.13)); break;
+      case 'crystal': this.osc('sine', 1800, 2400, 0.25, 0.18); this.osc('triangle', 2700, 3600, 0.3, 0.12, 0.08); break;
+      case 'teleport': this.osc('sine', 300, 1800, 0.4, 0.2); this.noiseBurst(0.4, 3000, 2, 0.1, 'bandpass', 0, 800); break;
       default: break;
     }
   }

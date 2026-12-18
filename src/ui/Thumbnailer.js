@@ -29,16 +29,17 @@ export class Thumbnailer {
     return true;
   }
 
-  key(speciesId, mutations, silhouette) {
-    return `${speciesId}|${[...mutations].sort().join(',')}|${silhouette ? 1 : 0}`;
+  key(speciesId, mutations, silhouette, cos = '') {
+    return `${speciesId}|${[...mutations].sort().join(',')}|${silhouette ? 1 : 0}|${cos}`;
   }
 
-  // synchronous render (fast enough for single images)
-  get(speciesId, mutations = [], silhouette = false) {
-    const k = this.key(speciesId, mutations, silhouette);
+  // synchronous render (fast enough for single images). cos = "skin,accessory,variant"
+  get(speciesId, mutations = [], silhouette = false, cos = '') {
+    const k = this.key(speciesId, mutations, silhouette, cos);
     if (this.cache.has(k)) return this.cache.get(k);
     if (!this.init()) return '';
-    const model = buildCreatureModel(speciesId, { mutations, silhouette });
+    const [skin, accessory, variant] = cos.split(',');
+    const model = buildCreatureModel(speciesId, { mutations, silhouette, skin: skin || null, accessory: accessory || null, variant: +variant || 0 });
     model.userData.update(0.5, 0);
     const box = new THREE.Box3().setFromObject(model);
     const size = box.getSize(new THREE.Vector3());
@@ -65,8 +66,8 @@ export class Thumbnailer {
       while (i < imgs.length && performance.now() - start < 12) {
         const img = imgs[i++];
         if (!img.isConnected) continue;
-        const [sp, muts, sil] = img.dataset.thumb.split('|');
-        img.src = this.get(sp, muts ? muts.split(',') : [], sil === '1');
+        const [sp, muts, sil, cos] = img.dataset.thumb.split('|');
+        img.src = this.get(sp, muts ? muts.split(',') : [], sil === '1', cos || '');
         img.removeAttribute('data-thumb');
       }
       if (i < imgs.length) requestAnimationFrame(step);
@@ -76,5 +77,10 @@ export class Thumbnailer {
 }
 
 export function thumbAttr(speciesId, mutations = [], silhouette = false) {
-  return `${speciesId}|${mutations.join(',')}|${silhouette ? 1 : 0}`;
+  return `${speciesId}|${mutations.join(',')}|${silhouette ? 1 : 0}|`;
+}
+
+// thumbnail of an owned creature including skin, accessory and variant
+export function creatureThumb(c) {
+  return `${c.speciesId}|${c.mutations.join(',')}|0|${c.skin || ''},${c.accessory || ''},${c.variant || 0}`;
 }

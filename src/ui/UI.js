@@ -2,7 +2,9 @@
 import { HUD } from './HUD.js';
 import { MainMenu } from './MainMenu.js';
 import { LobbyUI } from './LobbyUI.js';
-import { Thumbnailer, thumbAttr } from './Thumbnailer.js';
+import { Thumbnailer, creatureThumb } from './Thumbnailer.js';
+import { getTier } from '../fusion/FusionDatabase.js';
+import { BIOMES } from '../arena/ArenaBiomeDatabase.js';
 import { esc, el, statBar } from './dom.js';
 import { getSpecies, dexNumber } from '../creatures/CreatureDatabase.js';
 import { computeStats, displayName, TRAITS } from '../creatures/Creature.js';
@@ -98,9 +100,10 @@ export class UI {
     const rar = RARITIES[sp.rarity];
     return `
       <div class="ccard" style="--rar:${rar.color}">
-        <img class="thumb big" data-thumb="${thumbAttr(c.speciesId, c.mutations)}" alt="">
+        <img class="thumb big" data-thumb="${creatureThumb(c)}" alt="">
         <div class="ccard-body">
-          <div class="ccard-title">${esc(displayName(c))} <small>${dexNumber(c.speciesId)}</small></div>
+          <div class="ccard-title">${esc(displayName(c))} <small>${dexNumber(c.speciesId)}${displayName(c) !== sp.name ? ` · ${esc(sp.name)}` : ''}</small></div>
+          ${c.fusionTier ? `<div class="small" style="color:${getTier(c.fusionTier).color}">⚛ ${getTier(c.fusionTier).name}${c.variant ? ` · Variante ${c.variant}` : ''}${c.fusionCount > 1 ? ` · ${c.fusionCount}× fusioniert` : ''}</div>` : ''}
           <div class="tags"><span class="tag" style="background:${rar.color}">${rar.name}</span><span class="tag" style="background:${ELEMENTS[sp.element].color}">${ELEMENTS[sp.element].name}</span><span class="tag">Stufe ${sp.stage}</span><span class="tag">Lv ${c.level}</span></div>
           ${statBar('LP', st.hp, 600, '#e84a4a')}${statBar('ANG', st.atk, 110, '#ff9a2a')}${statBar('TEMPO', st.spd, 13, '#4ac8ff')}${statBar('GRÖSSE', st.size, 2.6, '#c8a050')}
           <div class="tags">${c.mutations.map((m) => `<span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span>`).join('')}${c.traits.map((t) => `<span class="tag trait" title="${esc(TRAITS[t]?.desc)}">${esc(TRAITS[t]?.name || t)}</span>`).join('')}</div>
@@ -162,14 +165,24 @@ export class UI {
           <div><span>Welle</span><b>${res.wave}</b></div>
           <div><span>Kills</span><b>${res.kills}</b></div>
           <div><span>Bosse</span><b>${res.bossKills}</b></div>
-          <div><span>🧻 Klopapier</span><b>+${res.currency}</b></div>
+          <div><span>🪙 Kackcoins</span><b>+${res.currency}</b></div>
+          <div><span>💠 Kristalle</span><b>+${res.crystals}</b></div>
           <div><span>XP</span><b>+${res.xp}</b></div>
+          <div><span>Elite</span><b>${res.eliteKills}</b></div>
+          <div><span>Events</span><b>${res.events}</b></div>
         </div>
+        ${info.biome ? `<div class="small" style="color:${info.biome.accent}">${info.biome.icon} ${esc(info.biome.name)} · Belohnungs-Faktor ×${info.biome.reward}</div>` : ''}
+        ${info.biomeInfo?.completedNow ? `<div class="lvlup">🏆 ${esc(info.biome.name)} ABGESCHLOSSEN!</div>` : ''}
+        ${info.biomeInfo?.unlocked ? `<div class="lvlup">🔓 Neue Arena freigeschaltet: ${esc(BIOMES[info.biomeInfo.unlocked].name)}</div>` : ''}
+        ${res.bossRewardText ? `<div class="small">Boss-Belohnung: ${esc(res.bossRewardText)}</div>` : ''}
+        ${res.overflowCoins ? `<div class="small muted">Volle Stapel in ${res.overflowCoins} Kackcoins umgewandelt.</div>` : ''}
+        ${res.boostersUsed?.length ? `<div class="small muted">Booster aktiv: ${res.boostersUsed.map((k) => ({ coins: 'Münzen ×2', xp: 'XP ×2', luck: 'Glück', elite: 'Elite-Lockstoff' }[k])).join(', ')}</div>` : ''}
+        ${info.playerUps ? `<div class="lvlup">⭐ Spielerlevel ${info.playerLevel}!</div>` : ''}
         ${info.levelUps ? `<div class="lvlup">⬆ ${esc(info.name)} ist jetzt Level ${info.level}! (+${info.levelUps})</div>` : ''}
         ${res.secretFound ? '<div class="lvlup">Geheimraum gefunden!</div>' : ''}
         <h3>Beute (${res.itemCount}) – ins Inventar übertragen</h3>
         <div class="res-items">${items}</div>
-        ${info.achievements.length ? `<h3>Erfolge</h3>${info.achievements.map((a) => `<div class="ach-row done"><b>🏆 ${esc(a.name)}</b><span>${esc(a.desc)}</span></div>`).join('')}` : ''}
+        ${info.achievements.length ? `<h3>Erfolge</h3>${info.achievements.map((a) => `<div class="ach-row done"><b>🏆 ${esc(a.name)}</b><span>${esc(a.desc)}</span>${a.rewardText ? `<small class="reward">🎁 ${esc(a.rewardText)}</small>` : ''}</div>`).join('')}` : ''}
         <div class="row end"><button class="btn big" data-r="ok">Zurück zur Lobby</button></div>
       </div>`;
     o.classList.remove('hidden');

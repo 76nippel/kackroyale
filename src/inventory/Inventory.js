@@ -14,10 +14,16 @@ export class Inventory {
   has(id, n = 1) {
     return this.count(id) >= n;
   }
+  // free room until the stack size is reached
+  space(id) {
+    return ITEMS[id] ? Math.max(0, ITEMS[id].stack - this.count(id)) : 0;
+  }
+  // adds up to the stack size, returns how many were actually added
   add(id, n = 1) {
-    if (!ITEMS[id] || n <= 0) return false;
-    this.data[id] = this.count(id) + n;
-    return true;
+    if (!ITEMS[id] || n <= 0) return 0;
+    const added = Math.min(n, this.space(id));
+    if (added > 0) this.data[id] = this.count(id) + added;
+    return added;
   }
   remove(id, n = 1) {
     if (!this.has(id, n)) return false;

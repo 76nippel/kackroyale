@@ -1,4 +1,5 @@
-// Lobby overlay: top bar, tab navigation and the active panel.
+// Lobby overlay: top bar (currencies, level, progress, active creature), tab navigation, the active panel
+// and the arena biome picker.
 import { el, esc } from './dom.js';
 import { HumanCustomizer } from '../lobby/HumanCustomizer.js';
 import { FeedPanel } from './FeedPanel.js';
@@ -6,20 +7,31 @@ import { InventoryUI } from './InventoryUI.js';
 import { KackdexUI } from './KackdexUI.js';
 import { CollectionUI } from './CollectionUI.js';
 import { EvolutionUI } from './EvolutionUI.js';
-import { UpgradesUI, AchievementsUI, OptionsUI } from './MiscPanels.js';
+import { UpgradesUI, AchievementsUI, OptionsUI, QuestsUI } from './MiscPanels.js';
+import { ShopUI } from '../shop/ShopUI.js';
+import { FusionUI } from '../fusion/FusionUI.js';
 import { displayName } from '../creatures/Creature.js';
-import { CURRENCY } from '../systems/ProgressionSystem.js';
+import { MUTATIONS } from '../creatures/MutationSystem.js';
+import { dexProgress } from '../creatures/Kackdex.js';
+import { CURRENCY, CRYSTALS, playerXpFor } from '../systems/ProgressionSystem.js';
+import { claimableCount } from '../progression/DailyQuestSystem.js';
+import { BIOMES, BIOME_ORDER } from '../arena/ArenaBiomeDatabase.js';
+import { freeRewardReady } from '../shop/Shop.js';
 
+// [id, label, icon, area style]
 const TABS = [
-  ['mensch', 'Mensch', '🧍'],
-  ['fuettern', 'Füttern', '🍽️'],
-  ['inventar', 'Inventar', '🎒'],
-  ['kackdex', 'Kackdex', '📖'],
-  ['kollektion', 'Kollektion', '💩'],
-  ['labor', 'Labor', '🧪'],
-  ['upgrades', 'Upgrades', '⬆️'],
-  ['erfolge', 'Erfolge', '🏆'],
-  ['optionen', 'Optionen', '⚙️'],
+  ['mensch', 'Customizing', '🧍', 'custom'],
+  ['fuettern', 'Füttern', '🍽️', 'custom'],
+  ['shop', 'Shop', '🛒', 'shop'],
+  ['inventar', 'Inventar', '🎒', 'inv'],
+  ['kackdex', 'Kackdex', '📖', 'dex'],
+  ['kollektion', 'Kollektion', '💩', 'dex'],
+  ['fusion', 'Fusionslabor', '⚛️', 'fusion'],
+  ['labor', 'Evolutionslabor', '🧪', 'evo'],
+  ['aufgaben', 'Aufgaben', '📜', 'quests'],
+  ['upgrades', 'Upgrades', '⬆️', 'misc'],
+  ['erfolge', 'Erfolge', '🏆', 'misc'],
+  ['optionen', 'Optionen', '⚙️', 'misc'],
 ];
 
 export class LobbyUI {
@@ -34,11 +46,14 @@ export class LobbyUI {
         <div class="topbar">
           <div class="brand">💩 KACKROYALE</div>
           <div class="cur" title="${CURRENCY.name}">${CURRENCY.icon} <b data-l="cur">0</b></div>
+          <div class="cur crys" title="${CRYSTALS.name}">${CRYSTALS.icon} <b data-l="crys">0</b></div>
+          <div class="plvl" title="Spielerlevel"><b data-l="plvl">Lv 1</b><div class="sbar"><i data-l="pxp"></i></div></div>
+          <div class="dexp" title="Kackdex-Fortschritt">📖 <b data-l="dex">0%</b></div>
           <div class="active" data-l="active"></div>
           <button class="btn go" data-l="arena">⚔ ARENA</button>
           <button class="btn small" data-l="menu">Menü</button>
         </div>
-        <nav class="tabs">${TABS.map(([id, label, icon]) => `<button class="tab" data-tab="${id}"><span>${icon}</span>${label}</button>`).join('')}</nav>
+        <nav class="tabs">${TABS.map(([id, label, icon]) => `<button class="tab" data-tab="${id}"><span>${icon}</span>${label}<i class="badge hidden" data-badge="${id}"></i></button>`).join('')}</nav>
         <section class="panel side"></section>
       </div>`);
     ui.root.appendChild(this.el);
@@ -46,10 +61,13 @@ export class LobbyUI {
     this.panels = {
       mensch: new HumanCustomizer(this),
       fuettern: new FeedPanel(this),
+      shop: new ShopUI(this),
       inventar: new InventoryUI(this),
       kackdex: new KackdexUI(this),
       kollektion: new CollectionUI(this),
+      fusion: new FusionUI(this),
       labor: new EvolutionUI(this),
+      aufgaben: new QuestsUI(this),
       upgrades: new UpgradesUI(this),
       erfolge: new AchievementsUI(this),
       optionen: new OptionsUI(this),
@@ -67,9 +85,29 @@ export class LobbyUI {
           return;
         }
         this.game.audio.play('click');
-        this.game.startArena(uid);
+        this.pickArena(uid);
       }
       if (l === 'menu') { this.game.audio.play('click'); this.game.goMenu(); }
+    });
+  }
+
+  // biome selection before a run
+  pickArena(uid) {
+    const ar = this.game.save.arena;
+    const cards = BIOME_ORDER.map((id) => {
+      const b = BIOMES[id];
+      const open = ar.unlocked.includes(id);
+      const prev = BIOMES[BIOME_ORDER[BIOME_ORDER.indexOf(id) - 1]];
+      return `<button class="biome ${open ? '' : 'locked'} ${ar.selected === id ? 'sel' : ''}" data-m="${open ? `b:${id}` : 'none'}" style="--acc:${b.accent};--sky:${b.sky}" ${open ? '' : 'disabled'}>
+        <b>${b.icon} ${esc(b.name)}</b>
+        <small>${esc(b.desc)}</small>
+        <span class="small">${open ? `${ar.completed[id] ? '🏆 abgeschlossen · ' : ''}Rekord ${ar.best[id] || 0} Punkte · Welle ${ar.waveBest?.[id] || 0} · Beute ×${b.reward}` : `🔒 Besiege zuerst den Boss in ${esc(prev?.name || '')}`}</span>
+      </button>`;
+    }).join('');
+    this.ui.modal(`<h3>Arena wählen</h3><div class="biomes">${cards}</div><div class="row end"><button class="btn" data-m="cancel">Abbrechen</button></div>`, (a) => {
+      if (!a?.startsWith('b:')) return a === 'none';
+      this.game.startArena(uid, a.slice(2));
+      return false;
     });
   }
 
@@ -78,21 +116,41 @@ export class LobbyUI {
     if (this.game.lobby.busy) return;
     this.tab = tab;
     for (const b of this.el.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
+    this.el.dataset.area = TABS.find((t) => t[0] === tab)[3];
     const panel = this.panels[tab];
     this.game.lobby.setPreset(panel.preset || 'human');
-    // only the lab shows creatures on the pedestals
-    if (tab !== 'labor') {
+    // only the two labs show creatures on the pedestals
+    if (tab !== 'labor' && tab !== 'fusion') {
       this.game.lobby.setLabCreature(null);
       this.game.lobby.setPreview(null);
     }
+    if (tab !== 'fusion') this.game.lobby.clearFusionModel();
+    panel.onOpen?.();
     this.refresh();
   }
 
-  refresh() {
+  refreshTop() {
     const s = this.game.save;
-    this.el.querySelector('[data-l="cur"]').textContent = s.currency;
+    const q = (k) => this.el.querySelector(`[data-l="${k}"]`);
+    q('cur').textContent = s.currency;
+    q('crys').textContent = s.crystals;
+    q('plvl').textContent = `Lv ${s.player.level}`;
+    q('pxp').style.width = `${Math.min(100, (s.player.xp / playerXpFor(s.player.level)) * 100)}%`;
+    q('dex').textContent = `${dexProgress(s).percent}%`;
     const c = s.creatures.find((x) => x.uid === s.activeCreature);
-    this.el.querySelector('[data-l="active"]').innerHTML = c ? `Aktiv: <b>${esc(displayName(c))}</b> Lv ${c.level}` : '<i>Keine Kackwurst</i>';
+    q('active').innerHTML = c
+      ? `Aktiv: <b>${esc(displayName(c))}</b> Lv ${c.level} ${c.mutations.map((m) => `<span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span>`).join('')}`
+      : '<i>Keine Kackwurst</i>';
+    const badges = { aufgaben: claimableCount(s), shop: freeRewardReady(s) ? '!' : 0 };
+    for (const b of this.el.querySelectorAll('[data-badge]')) {
+      const n = badges[b.dataset.badge];
+      b.classList.toggle('hidden', !n);
+      b.textContent = n || '';
+    }
+  }
+
+  refresh() {
+    this.refreshTop();
     const scroll = this.side.scrollTop;
     this.side.innerHTML = '';
     this.side.onclick = this.side.onchange = this.side.oninput = null;

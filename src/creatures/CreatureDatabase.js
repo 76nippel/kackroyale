@@ -1,23 +1,9 @@
-// The species registry: 40 Kackwurst species with evolution paths.
-// body: swirl | tower | sausage | blob | snake | cube
+// The species registry: the original Kackwurst species plus the expanded set, with evolution paths.
+// body: swirl | tower | sausage | blob | snake | cube | spiky | mushroom | skull | crystal | tentacle | pyramid | jelly | stack | worm
 // extras are visual parts built by CreatureModel.
 
-const STAGE_MULT = { 1: 1, 2: 1.55, 3: 2.25, 4: 3.2 };
-const RARITY_MULT = { common: 1, uncommon: 1.08, rare: 1.16, epic: 1.26, legendary: 1.38, mythical: 1.55 };
-
-function S(id, name, element, rarity, stage, shape, abilities, description, evolutions = [], extra = {}) {
-  const m = STAGE_MULT[stage] * RARITY_MULT[rarity];
-  const base = {
-    hp: Math.round(70 * m * (extra.hpMod || 1)),
-    atk: Math.round(11 * m * (extra.atkMod || 1)),
-    spd: +(6.2 * (extra.spdMod || 1) * (1 + (stage - 1) * 0.05)).toFixed(2),
-    size: +(0.85 + stage * 0.15 + (extra.sizeMod || 0)).toFixed(2),
-  };
-  return { id, name, element, rarity, stage, shape, abilities, description, evolutions, base, special: !!extra.special };
-}
-
-// e(to, level, items, extra) builds an evolution edge
-const e = (to, level, items = {}, extra = {}) => ({ to, level, items, mutation: extra.mutation || null, fed: extra.fed || null });
+import { S, e } from './speciesHelpers.js';
+import { EXPANDED_SPECIES } from './ExpandedCreatureDatabase.js';
 
 const LIST = [
   // --- Erde-Linie ---
@@ -182,20 +168,34 @@ const LIST = [
   // --- Spezialformen (Mutationskombinationen) ---
   S('dampfhaufen', 'Dampfhaufen', 'eis', 'epic', 3,
     { body: 'swirl', color: '#8a6a6a', coils: 5, eyes: 2, eyeSize: 1, mouth: 'o', extras: ['steam', 'flames', 'crystals'] },
-    ['Dampfwalze', 'Frostnova', 'Flammenring'], 'Feuer und Eis in einem Haufen. Physiker weinen.', [], { special: true }),
+    ['Dampfwalze', 'Frostnova', 'Flammenring'], 'Feuer und Eis in einem Haufen. Physiker weinen.', [], { special: true, dual: ['feuer', 'eis'] }),
   S('plutonium_prinz', 'Plutonium-Prinz', 'radio', 'legendary', 3,
     { body: 'tower', color: '#8aa020', coils: 5, eyes: 2, eyeSize: 0.9, mouth: 'grin', extras: ['crown', 'glow', 'sparkle', 'monocle'] },
-    ['Kernschmelze', 'Goldregen'], 'Strahlend reich. Reich strahlend.', [], { special: true, atkMod: 1.15 }),
+    ['Kernschmelze', 'Goldregen'], 'Strahlend reich. Reich strahlend.', [], { special: true, atkMod: 1.15, dual: ['radio', 'gold'] }),
   S('supraleiter_sepp', 'Supraleiter-Sepp', 'strom', 'epic', 3,
     { body: 'tower', color: '#4a7aa8', coils: 5, eyes: 2, eyeSize: 1, mouth: 'teeth', extras: ['bolts', 'crystals', 'antenna'] },
-    ['Kettenblitz', 'Frostnova'], 'Leitet Strom ohne Widerstand. Und Gestank ohne Grenzen.', [], { special: true, spdMod: 1.3 }),
+    ['Kettenblitz', 'Frostnova'], 'Leitet Strom ohne Widerstand. Und Gestank ohne Grenzen.', [], { special: true, spdMod: 1.3, dual: ['strom', 'eis'] }),
   S('sonnenkoenig', 'Sonnenkönig-Schiss', 'gold', 'mythical', 4,
     { body: 'swirl', color: '#ffb020', coils: 6, eyes: 2, eyeSize: 1, mouth: 'grin', extras: ['halo', 'crown', 'stars', 'sparkle', 'glow'] },
-    ['Goldregen', 'Sonnensturm'], 'Der Absolutismus der Ausscheidung.', [], { special: true, hpMod: 1.2 }),
+    ['Goldregen', 'Sonnensturm'], 'Der Absolutismus der Ausscheidung.', [], { special: true, hpMod: 1.2, dual: ['gold', 'kosmos'] }),
   S('der_letzte_schiss', 'Der Letzte Schiss', 'kosmos', 'mythical', 4,
     { body: 'tower', color: '#0a0010', coils: 7, eyes: 1, eyeSize: 2, mouth: 'fangs', extras: ['horns', 'stars', 'wings', 'halo', 'tentacles', 'glow'] },
-    ['Schwarzes Loch', 'Höllenfeuer', 'Das Ende'], 'THE LAST SHIT. Nach ihm kommt nichts mehr.', [], { special: true, atkMod: 1.3, hpMod: 1.2 }),
+    ['Schwarzes Loch', 'Höllenfeuer', 'Das Ende'], 'THE LAST SHIT. Nach ihm kommt nichts mehr.', [], { special: true, atkMod: 1.3, hpMod: 1.2, dual: ['daemon', 'kosmos'] }),
+  ...EXPANDED_SPECIES,
 ];
+
+// alternative evolution paths added to original species
+const EXTRA_EDGES = {
+  mini_kack: [
+    e('giftbrut', 6, { stinkessenz: 1 }, { fed: { el: 'gift', count: 6 } }),
+    e('lava_kack', 6, { ballaststoff: 1 }, { fed: { el: 'feuer', count: 6 } }),
+    e('eisbrut', 6, { darmflora: 1 }, { fed: { el: 'eis', count: 6 } }),
+  ],
+  kackbrutal: [e('koenigskack', 20, { porzellan_splitter: 2, evolutionsstein: 1 }, { fusions: 1 })],
+  brennender_haufen: [e('vulkan_kack', 15, { evolutionsstein: 1 })],
+  goldnugget: [e('koenigskack', 18, { evolutionsstein: 1, goldener_schleim: 1 }, { minTier: 'selten' })],
+};
+for (const [id, edges] of Object.entries(EXTRA_EDGES)) LIST.find((s) => s.id === id).evolutions.push(...edges);
 
 LIST.forEach((s, i) => { s.dex = i + 1; });
 

@@ -12,9 +12,12 @@ export const SPECIALS = {
   schleim: { name: 'Schleimflut', cd: 11, desc: 'Heilende Schleimpfütze, bremst Gegner.' },
   radio:   { name: 'Kernschmelze', cd: 12, desc: 'Gewaltige Explosion. Kostet etwas Leben.' },
   daemon:  { name: 'Höllenfeuer', cd: 9, desc: 'Zielsuchende Höllenfeuerbälle.' },
-  gold:    { name: 'Goldregen', cd: 10, desc: 'Explosion aus Gold, Gegner lassen Klopapier fallen.' },
+  gold:    { name: 'Goldregen', cd: 10, desc: 'Explosion aus Gold, Gegner lassen Kackcoins fallen.' },
   kosmos:  { name: 'Meteoritenschauer', cd: 11, desc: 'Meteoriten regnen auf Gegner herab.' },
+  salmonellen:   { name: 'Bakterienexplosion', cd: 10, desc: 'Bakterienexplosion + Infektionswelle: Gegner werden verseucht und schwächer, verseuchter Schleim bleibt liegen, eine Bakterienkolonie kämpft mit.' },
+  haemorrhoiden: { name: 'Hämorrhoiden-Hammer', cd: 10, desc: 'Hämorrhoiden-Hammer + Schmerzexplosion, dann Entzündungsmodus (mehr Schaden) mit doppelter Schwellung, die um dich kreist.' },
 };
+export const SPECIAL_ICONS = { erde: '💨', gift: '☠️', feuer: '🔥', eis: '❄️', strom: '⚡', schleim: '🟢', radio: '☢️', daemon: '😈', gold: '🪙', kosmos: '☄️', salmonellen: '🦠', haemorrhoiden: '🔴' };
 
 const sphereGeo = new THREE.IcosahedronGeometry(1, 0);
 const v1 = new THREE.Vector3();
@@ -64,7 +67,7 @@ export class CombatSystem {
     if (e.def.ai === 'kamikaze') {
       // the air freshener explodes either way and hurts everyone close
       a.audio.play('explosion');
-      a.particles.emit(pos.clone().setY(0.8), { count: 60, color: ['#2aa83a', '#b8ff8a', '#ffffff'], speed: 8, life: 0.9, size: 0.25 });
+      a.particles.emit(pos.clone().setY(0.8), { count: 60, color: e.def.boom || ['#2aa83a', '#b8ff8a', '#ffffff'], speed: 8, life: 0.9, size: 0.25 });
       if (pos.distanceTo(a.player.pos) < 3.5) this.damagePlayer(e.dmg, e);
       for (const o of a.enemies) if (o !== e && !o.dead && o.pos.distanceTo(pos) < 3.5) this.damageEnemy(o, e.dmg, { silent: true });
       if (!byPlayer) { a.removeEnemy(e, false); return; }
@@ -76,7 +79,9 @@ export class CombatSystem {
 
   // ---------- player ----------
   damagePlayer(amount, source, knock) {
-    this.arena.player.takeDamage(amount, knock);
+    // infected enemies (Salmonellen) only deal 65 % damage
+    const weak = source?.status?.infect > 0 ? 0.65 : 1;
+    this.arena.player.takeDamage(amount * weak, knock);
   }
 
   // area damage. owner 'enemy' hurts the player (jump to dodge!), 'player' hurts enemies.
@@ -116,6 +121,9 @@ export class CombatSystem {
     if (muts.includes('daemonisch')) p.heal(dmg * 0.08);
     if (muts.includes('elektrisch') && Math.random() < 0.3) this.chain(e, 2, p.atk * 0.45, 5, false, true);
     if (muts.includes('golden') && Math.random() < 0.12) this.arena.dropCurrency(e.pos, 1);
+    // Salmonellen: infection weakens enemy damage; Hämorrhoiden: painful knock + bonus when inflamed
+    if (muts.includes('salmonellen')) { e.status.infect = 5; e.status.poison = Math.max(e.status.poison, 3); e.status.poisonDps = Math.max(e.status.poisonDps, p.atk * 0.12); }
+    if (muts.includes('haemorrhoiden') && Math.random() < 0.2) this.shockwave(e.pos.clone(), 2.2, p.atk * 0.5, 'player', { knock: 6, color: ['#ff2a4a', '#ff8aa0'] });
   }
 
   // melee swing; combo = 3rd hit is a slam
@@ -189,14 +197,51 @@ export class CombatSystem {
 
   // ---------- specials ----------
   special(p) {
+    // dual-specials (combo species) fire both at 80 % power
+    const power = p.specialKeys.length > 1 ? 0.8 : 1;
+    p.specialKeys.forEach((k, i) => (i === 0 ? this.specialOne(p, k, power) : this.arena.later(0.35 * i, () => this.specialOne(p, k, power))));
+  }
+
+  specialOne(p, el, power = 1) {
     const a = this.arena;
-    const el = p.element;
+    if (p.dead) return;
     const pos = p.pos.clone();
-    const atk = p.atk;
-    const color = ELEMENTS[el]?.color || '#7a4a21';
+    const atk = p.atk * power;
+    const color = ELEMENTS[el]?.color || { salmonellen: '#c8e03a', haemorrhoiden: '#ff2a4a' }[el] || '#7a4a21';
     a.audio.play('special');
     a.flashScreen(color);
     switch (el) {
+      case 'salmonellen': {
+        // Bakterienexplosion + Infektionswelle
+        a.audio.play('explosion');
+        a.audio.play('gurgle');
+        this.shockwave(pos, 7, atk * 1.8, 'player', { element: 'gift', knock: 8, color: ['#c8e03a', '#e8ff8a', '#6a8a00'], onHit: (e) => { e.status.infect = 8; e.status.poison = 5; e.status.poisonDps = atk * 0.35; } });
+        a.particles.emit(pos.clone().setY(1), { count: 90, color: ['#c8e03a', '#e8ff8a', '#ffffff'], speed: 9, up: 1, life: 1, size: 0.25 });
+        // Verseuchter Schleim
+        this.zones.push({ pos, radius: 5, time: 7, kind: 'gift', dps: atk * 0.45, color: ['#c8e03a', '#9ab800'] });
+        // Bakterienkolonie: homing bacteria
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          this.spawnProjectile({ pos: pos.clone().setY(1), vel: new THREE.Vector3(Math.cos(ang) * 5, 2, Math.sin(ang) * 5), owner: 'player', dmg: atk * 0.9, color: '#e8ff3a', radius: 0.3, life: 5, homing: 7, element: 'gift', infect: true });
+        }
+        break;
+      }
+      case 'haemorrhoiden': {
+        // Hämorrhoiden-Hammer: delayed slam with a big pain explosion
+        const facing = new THREE.Vector3(Math.sin(p.facing), 0, Math.cos(p.facing));
+        const hit = pos.clone().addScaledVector(facing, 2.5);
+        a.addWarning(hit, 4.5, 0.35);
+        a.later(0.35, () => {
+          a.audio.play('bossSlam');
+          a.shake(1);
+          this.shockwave(hit, 4.5, atk * 3, 'player', { element: 'feuer', knock: 18, color: ['#ff2a4a', '#ff8aa0', '#ffffff'], onHit: (e) => { e.status.stun = 1.2; } });
+          a.particles.emit(hit.clone().setY(0.6), { count: 80, color: ['#ff2a4a', '#c4304a', '#ffd0d8'], speed: 10, up: 1, life: 0.9, size: 0.3 });
+        });
+        // Entzündungsmodus + Doppelte Schwellung
+        p.inflamed = 8;
+        p.addOrbiters(2, '#ff2a4a', atk * 0.6, 8);
+        break;
+      }
       case 'gift':
         this.zones.push({ pos, radius: 5, time: 6, kind: 'gift', dps: atk * 0.6, color: ['#9b4dd1', '#6ab82a'] });
         a.audio.play('fart', { power: 1.5 });
@@ -314,6 +359,7 @@ export class CombatSystem {
           if (v1.subVectors(e.pos, pr.pos).setY(e.y + 0.8 - pr.pos.y).length() < pr.radius + e.radius + 0.3) {
             const dealt = this.damageEnemy(e, pr.dmg, { element: pr.element, knock: pr.vel.clone().setY(0).normalize().multiplyScalar(5) });
             if (pr.burn) { e.status.burn = 3; e.status.burnDps = p.atk * 0.25; }
+            if (pr.infect) { e.status.infect = 6; e.status.poison = 3; e.status.poisonDps = p.atk * 0.2; }
             this.onHit(e, dealt);
             done = true;
             break;

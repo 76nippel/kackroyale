@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { mat, basicMat, shinyMat } from '../render/ps1.js';
 import { buildToilet } from '../lobby/Lobby.js';
+import { BIOME_ENEMY_TYPES, BIOME_ENEMY_BUILDERS } from '../arena/BiomeEnemies.js';
+import { NEW_BOSS_TYPES, NEW_BOSS_BUILDERS, OLD_BOSS_ATTACKS } from '../arena/BossSystem.js';
 
 export const ENEMY_TYPES = {
   ratte:     { name: 'Kanalratte', hp: 22, dmg: 6, speed: 5.2, radius: 0.5, xp: 6, score: 10, cooldown: 1.0, range: 1.3, weak: 'gift', minWave: 1, weight: 5 },
@@ -9,6 +11,7 @@ export const ENEMY_TYPES = {
   seife:     { name: 'Seifenspucker', hp: 28, dmg: 7, speed: 3.0, radius: 0.55, xp: 9, score: 20, cooldown: 2.2, range: 11, weak: 'strom', minWave: 3, weight: 2.5, ai: 'ranged' },
   duftbombe: { name: 'Duftbaum-Bomber', hp: 16, dmg: 22, speed: 6.2, radius: 0.5, xp: 8, score: 15, cooldown: 0, range: 1.8, weak: 'eis', minWave: 4, weight: 2, ai: 'kamikaze' },
   roboter:   { name: 'Putzroboter', hp: 95, dmg: 15, speed: 2.3, radius: 0.95, xp: 20, score: 40, cooldown: 1.6, range: 1.9, weak: 'strom', minWave: 6, weight: 1.6 },
+  ...BIOME_ENEMY_TYPES,
 };
 
 export const BOSS_TYPES = {
@@ -16,6 +19,8 @@ export const BOSS_TYPES = {
   desinfektor:  { name: 'Der Desinfektor', hp: 780, dmg: 16, speed: 3.2, radius: 1.6, xp: 160, score: 550, range: 3.0, weak: 'gift' },
   puempel:      { name: 'Mega-Pümpel', hp: 950, dmg: 26, speed: 3.0, radius: 1.5, xp: 170, score: 600, range: 3.0, weak: 'schleim' },
 };
+for (const [k, v] of Object.entries(OLD_BOSS_ATTACKS)) Object.assign(BOSS_TYPES[k], v);
+Object.assign(BOSS_TYPES, NEW_BOSS_TYPES);
 export const BOSS_ORDER = ['kloschuessel', 'desinfektor', 'puempel'];
 
 // ---------- models ----------
@@ -140,7 +145,10 @@ const builders = {
   },
 };
 
+Object.assign(builders, BIOME_ENEMY_BUILDERS);
+
 const bossBuilders = {
+  ...NEW_BOSS_BUILDERS,
   kloschuessel() {
     const g = buildToilet();
     g.scale.setScalar(3.2);
@@ -224,7 +232,7 @@ const FLASH = new THREE.Color(1, 1, 1);
 const tmp = new THREE.Vector3();
 
 export class Enemy {
-  constructor(arena, type, pos, wave, isBoss = false) {
+  constructor(arena, type, pos, wave, isBoss = false, elite = false) {
     const def = isBoss ? BOSS_TYPES[type] : ENEMY_TYPES[type];
     this.arena = arena;
     this.type = type;
@@ -233,9 +241,11 @@ export class Enemy {
     // bosses appear every 5 waves; cycle = how many bosses came before
     const cycle = isBoss ? Math.max(0, Math.floor(wave / 5) - 1) : 0;
     const hpScale = isBoss ? 1 + cycle * 0.55 : 1 + (wave - 1) * 0.16;
-    this.maxHp = Math.round(def.hp * hpScale);
+    this.elite = elite && !isBoss;
+    this.maxHp = Math.round(def.hp * hpScale * (this.elite ? 3 : 1));
     this.hp = this.maxHp;
-    this.dmg = def.dmg * (1 + (wave - 1) * 0.07);
+    this.dmg = def.dmg * (1 + (wave - 1) * 0.07) * (this.elite ? 1.4 : 1);
+    this.phase = 1;
     this.speed = def.speed * (1 + Math.min(0.4, (wave - 1) * 0.015));
     this.radius = def.radius;
     this.pos = pos.clone();
@@ -246,10 +256,21 @@ export class Enemy {
     this.cooldown = 1 + Math.random();
     this.state = 'chase';
     this.stateTime = 0;
-    this.status = { burn: 0, poison: 0, slow: 0, stun: 0, burnDps: 0, poisonDps: 0 };
+    this.status = { burn: 0, poison: 0, slow: 0, stun: 0, burnDps: 0, poisonDps: 0, infect: 0 };
     this.dead = false;
     this.cycle = cycle;
     this.model = isBoss ? bossBuilders[type]() : makeModel(type);
+    if (this.elite) {
+      // golden glow + crown of light: easy to spot, worth a crystal
+      this.model.scale.multiplyScalar(1.35);
+      this.radius *= 1.3;
+      this.model.traverse((o) => { if (o.material?.emissive) o.material.emissive.set('#6a4a00'); });
+      const aura = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 4, 14), basicMat('#ffd23f'));
+      aura.rotation.x = Math.PI / 2;
+      aura.position.y = 2.1;
+      aura.name = 'eliteAura';
+      this.model.add(aura);
+    }
     this.mats = collectMaterials(this.model);
     this.flash = 0;
     this.model.position.copy(this.pos);
@@ -288,6 +309,8 @@ export class Enemy {
     if (this.dead) return;
     st.slow = Math.max(0, st.slow - dt);
     st.stun = Math.max(0, st.stun - dt);
+    st.infect = Math.max(0, st.infect - dt);
+    if (st.infect > 0 && Math.random() < dt * 4) a.particles.emit(this.pos.clone().setY(this.y + 1.2), { count: 1, color: '#c8e03a', speed: 0.5, gravity: -1, life: 0.6, size: 0.12 });
 
     const toPlayer = tmp.subVectors(p.pos, this.pos);
     toPlayer.y = 0;
@@ -336,13 +359,14 @@ export class Enemy {
 
     // visuals
     const m = this.model;
-    m.position.set(this.pos.x, this.y, this.pos.z);
+    m.position.set(this.pos.x, this.y + (this.def.floats ? 0.8 + Math.sin(a.time * 2) * 0.4 : 0), this.pos.z);
     if (this.faceDir) m.rotation.y = Math.atan2(this.faceDir.x, this.faceDir.z);
     else if (dist > 0.1) m.rotation.y = Math.atan2(dir.x, dir.z);
     const wob = this.vel.lengthSq() > 0.1 ? Math.sin(a.time * 14 + this.pos.x) * 0.08 : 0;
     const sc = (0.2 + 0.8 * this.spawnAnim) * this.baseScale;
     m.scale.set(sc * (1 - wob), sc * (1 + wob), sc * (1 - wob));
     if (this.windup) m.position.x += (Math.random() - 0.5) * 0.12;
+    if (this.elite) m.getObjectByName('eliteAura').rotation.z = a.time * 3;
     this.flash = Math.max(0, this.flash - dt * 8);
     for (const mt of this.mats) {
       mt.emissive.copy(mt.userData.base);
@@ -390,7 +414,7 @@ export class Enemy {
       const from = this.pos.clone().setY(0.6);
       const target = a.player.pos.clone().addScaledVector(a.player.vel, 0.4).setY(0.8);
       const v = target.sub(from).normalize().multiplyScalar(9);
-      a.combat.spawnProjectile({ pos: from, vel: v, owner: 'enemy', dmg: this.dmg, color: '#e0f8ff', radius: 0.35, life: 3 });
+      a.combat.spawnProjectile({ pos: from, vel: v, owner: 'enemy', dmg: this.dmg, color: this.def.shot || '#e0f8ff', radius: 0.35, life: 3 });
       a.audio.play('bubble');
     }
   }
@@ -413,6 +437,7 @@ export class Enemy {
   bossAI(dt, dir, dist, move) {
     const a = this.arena;
     const c = a.combat;
+    if (this.phase === 1 && this.hp < this.maxHp * 0.5) this.enterPhase2();
     if (this.state === 'chase') {
       move.copy(dir);
       if (dist < this.def.range + a.player.radius && this.cooldown <= 0) {
@@ -420,9 +445,12 @@ export class Enemy {
         c.damagePlayer(this.dmg, this, dir.clone().multiplyScalar(12));
         this.model.position.addScaledVector(dir, 0.6);
       }
-      if (this.stateTime > 4.5) {
-        const attacks = { kloschuessel: ['slam', 'summon', 'suck'], desinfektor: ['fan', 'spray', 'slam'], puempel: ['leap', 'spin', 'summon'] }[this.type];
-        this.state = attacks[Math.floor(Math.random() * attacks.length)];
+      if (this.stateTime > (this.phase === 2 ? 2.8 : 4.5)) {
+        const attacks = this.phase === 2 ? [...this.def.attacks, ...(this.def.phase2 || [])] : this.def.attacks;
+        let next = attacks[Math.floor(Math.random() * attacks.length)];
+        if (next === this.lastAttack) next = attacks[Math.floor(Math.random() * attacks.length)];
+        this.lastAttack = next;
+        this.state = next;
         this.stateTime = 0;
         this.acted = false;
         if (this.state === 'leap' || this.state === 'slam') {
@@ -467,7 +495,7 @@ export class Enemy {
           const n = 3 + Math.min(4, this.cycle);
           for (let i = 0; i < n; i++) {
             const ang = (i / n) * Math.PI * 2;
-            a.spawnEnemy(this.type === 'puempel' ? 'buerste' : 'ratte', this.pos.clone().add(new THREE.Vector3(Math.cos(ang) * 3, 0, Math.sin(ang) * 3)));
+            a.spawnEnemy(this.def.summon || 'ratte', this.pos.clone().add(new THREE.Vector3(Math.cos(ang) * 3, 0, Math.sin(ang) * 3)));
           }
         }
         if (t > 1.2) this.endAttack();
@@ -516,9 +544,85 @@ export class Enemy {
         if (Math.random() < 0.5) a.particles.emit(this.pos.clone().setY(1), { count: 2, color: '#c41a1a', speed: 6, up: 0, life: 0.4, size: 0.2 });
         if (t > 2.4) this.endAttack();
         break;
+      case 'charge': // lock on, then ram through the arena
+        if (t < 0.7) {
+          this.windup = true;
+          this.lock = dir.clone();
+          this.faceDir = this.lock;
+          break;
+        }
+        this.windup = false;
+        if (t < 1.5) {
+          move.copy(this.lock).multiplyScalar(4.5);
+          if (Math.random() < 0.6) a.particles.emit(this.pos.clone().setY(0.4), { count: 2, color: this.def.color || '#ffffff', speed: 2, life: 0.4, size: 0.3 });
+          if (dist < this.radius + a.player.radius + 0.5 && this.cooldown <= 0) { this.cooldown = 0.8; c.damagePlayer(this.dmg * 1.2, this, this.lock.clone().multiplyScalar(16)); }
+        }
+        if (t > 1.8) this.endAttack();
+        break;
+      case 'nova': { // 360° ring of projectiles, twice in phase 2
+        const waves = this.phase === 2 ? 2 : 1;
+        const fired = this.novaFired || 0;
+        if (fired < waves && t > 0.5 + fired * 0.6) {
+          this.novaFired = fired + 1;
+          const n = 18 + this.cycle * 2;
+          for (let i = 0; i < n; i++) {
+            const ang = (i / n) * Math.PI * 2 + fired * 0.17;
+            c.spawnProjectile({ pos: this.pos.clone().setY(1.2), vel: new THREE.Vector3(Math.cos(ang) * 8, 0, Math.sin(ang) * 8), owner: 'enemy', dmg: this.dmg * 0.5, color: this.def.color || '#ffffff', radius: 0.38, life: 3.5 });
+          }
+          a.audio.play('shoot');
+          a.particles.ring(this.pos.clone().setY(1), { count: 30, color: this.def.color || '#ffffff', speed: 8, life: 0.4, size: 0.3 });
+        }
+        if (t > 0.6 + waves * 0.6) { this.novaFired = 0; this.endAttack(); }
+        break;
+      }
+      case 'rain': // strikes from above around the player
+        if (!this.acted) {
+          this.acted = true;
+          a.audio.play('bossRoar');
+          const n = this.phase === 2 ? 8 : 5;
+          for (let i = 0; i < n; i++) {
+            const tp = a.player.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 12, 0, (Math.random() - 0.5) * 12));
+            if (i === 0) tp.copy(a.player.pos);
+            const delay = 0.9 + i * 0.15;
+            a.addWarning(tp, 2.4, delay);
+            a.later(delay, () => {
+              if (this.dead) return;
+              a.particles.emit(tp.clone().setY(0.5), { count: 30, color: [this.def.color || '#ffffff', '#ffffff'], speed: 6, up: 1.5, life: 0.7, size: 0.3 });
+              c.shockwave(tp, 2.4, this.dmg * 0.8, 'enemy', { color: [this.def.color || '#ffffff'] });
+              a.audio.play('explosion');
+            });
+          }
+        }
+        if (t > 2.2) this.endAttack();
+        break;
+      case 'pools': // hazardous puddles near the player
+        if (!this.acted) {
+          this.acted = true;
+          a.audio.play('gurgle');
+          for (let i = 0; i < 3; i++) {
+            const pp = a.player.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 8, 0, (Math.random() - 0.5) * 8));
+            a.hazards.addPool(pp, 2.6, 7, this.dmg * 0.6, this.def.color || '#b6ff00');
+          }
+        }
+        if (t > 1.0) this.endAttack();
+        break;
       default:
         this.endAttack();
     }
+  }
+
+  enterPhase2() {
+    const a = this.arena;
+    this.phase = 2;
+    this.speed *= 1.3;
+    this.baseScale *= 1.1;
+    for (const mt of this.mats) mt.userData.base.lerp(new THREE.Color('#8a0000'), 0.5);
+    a.hud.banner(`${this.def.name}: PHASE 2`, 'Er wird wütend!');
+    a.audio.play('bossRoar');
+    a.shake(1.2);
+    a.flashScreen('#ff0000');
+    a.particles.emit(this.pos.clone().setY(2), { count: 120, color: [this.def.color || '#ff0000', '#ffffff'], speed: 10, up: 1, life: 1.2, size: 0.35 });
+    this.endAttack();
   }
 
   endAttack() {
@@ -527,6 +631,7 @@ export class Enemy {
     this.windup = false;
     this.faceDir = null;
     this.landed = false;
+    this.acted = false;
     this.cooldown = 0.8;
   }
 

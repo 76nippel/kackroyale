@@ -5,13 +5,15 @@ import { Particles } from '../render/Particles.js';
 import { Tweens } from '../render/Tween.js';
 import { buildHuman } from './HumanModel.js';
 import { buildCreatureModel } from '../creatures/CreatureModel.js';
-import { computeStats } from '../creatures/Creature.js';
+import { computeStats, modelOpts } from '../creatures/Creature.js';
 import { MUTATIONS } from '../creatures/MutationSystem.js';
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { ProductionAnimation } from './ProductionAnimation.js';
+import { FusionAnimation } from '../fusion/FusionAnimation.js';
 
 export const LAB_POS = new THREE.Vector3(8, 0, -1);
 export const PREVIEW_POS = new THREE.Vector3(10.6, 0, -1);
+export const FUSION_CENTER = new THREE.Vector3(9.3, 0, -1);
 const ACTIVE_POS = new THREE.Vector3(1.9, 0, 0.9);
 
 const PRESETS = {
@@ -21,6 +23,8 @@ const PRESETS = {
   lab: { target: new THREE.Vector3(11.9, 1.2, -1), dist: 6.6, yaw: 0.0, pitch: 0.16 },
   collection: { target: new THREE.Vector3(1.4, 0.9, 0.5), dist: 5.5, yaw: 0.35, pitch: 0.18 },
   menu: { target: new THREE.Vector3(1, 1.3, -1), dist: 9, yaw: 0.6, pitch: 0.2 },
+  shop: { target: new THREE.Vector3(3.6, 1.6, -6.2), dist: 5.2, yaw: -0.1, pitch: 0.1 },
+  fusion: { target: new THREE.Vector3(11.6, 1.5, -1), dist: 7.4, yaw: 0.0, pitch: 0.2 },
 };
 
 export function buildToilet() {
@@ -199,6 +203,79 @@ export class Lobby {
     const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8), mat('#ffffff', { map: posterTex }));
     poster.position.set(-2.5, 4, -7.95);
     s.add(poster);
+    this.buildShopCorner();
+    this.buildReactor();
+  }
+
+  // KACKROYALE MARKET: two vending machines and a neon sign at the back wall
+  buildShopCorner() {
+    const s = this.scene;
+    const machine = (x, body, glow, label) => {
+      const g = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3, 1), mat(body));
+      box.position.y = 1.5;
+      g.add(box);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.7), mat('#ffffff', { emissive: new THREE.Color(glow), transparent: true, opacity: 0.85 }));
+      glass.position.set(-0.12, 1.9, 0.51);
+      g.add(glass);
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+        const it = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.1), mat(['#7a4a21', '#ff5a1f', '#7cff4f', '#ffd23f'][(r + c) % 4]));
+        it.position.set(-0.44 + c * 0.32, 1.35 + r * 0.5, 0.48);
+        g.add(it);
+      }
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 0.1), mat('#1a1a1a'));
+      slot.position.set(-0.12, 0.55, 0.51);
+      g.add(slot);
+      const tex = pixelTexture(64, (ctx, sz) => {
+        ctx.fillStyle = '#111'; ctx.fillRect(0, 0, sz, sz / 2);
+        ctx.fillStyle = glow; ctx.font = 'bold 12px monospace'; ctx.fillText(label, 4, 20);
+      });
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), basicMat('#ffffff', { map: tex }));
+      sign.position.set(0, 3.25, 0.51);
+      g.add(sign);
+      g.position.set(x, 0, -7.2);
+      s.add(g);
+      return glass;
+    };
+    this.shopGlass = [machine(2.6, '#c83a2a', '#ffd23f', 'KACK-O-MAT'), machine(4.5, '#3a2a8a', '#6ad8ff', 'KRISTALLE')];
+    const neonTex = pixelTexture(128, (ctx, sz) => {
+      ctx.fillStyle = 'rgba(0,0,0,0)'; ctx.clearRect(0, 0, sz, sz);
+      ctx.fillStyle = '#ff3ab8'; ctx.font = 'bold 16px monospace'; ctx.fillText('KACKROYALE', 10, 40); ctx.fillText('MARKET', 30, 62);
+    });
+    this.neon = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), basicMat('#ffffff', { map: neonTex, transparent: true }));
+    this.neon.position.set(3.55, 4.6, -7.9);
+    s.add(this.neon);
+    const shopLight = new THREE.PointLight('#ff3ab8', 8, 7, 1.6);
+    shopLight.position.set(3.5, 3.5, -5.5);
+    s.add(shopLight);
+  }
+
+  // the fusion reactor floats between the two lab pedestals
+  buildReactor() {
+    const g = new THREE.Group();
+    const ringMat = mat('#c46bff', { emissive: new THREE.Color('#4a1a8a') });
+    this.reactorRings = [];
+    for (let i = 0; i < 2; i++) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(0.75 - i * 0.2, 0.06, 4, 18), ringMat);
+      r.rotation.x = Math.PI / 2;
+      g.add(r);
+      this.reactorRings.push(r);
+    }
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), basicMat('#ff9aff'));
+    g.add(core);
+    this.reactorCore = core;
+    for (const side of [-1, 1]) {
+      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.2, 6), mat('#4a4a5a'));
+      pylon.position.set(side * 1.3, -1.0, -1.3);
+      g.add(pylon);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 4), basicMat('#c46bff'));
+      tip.position.set(side * 1.3, 0.65, -1.3);
+      g.add(tip);
+    }
+    g.position.set(FUSION_CENTER.x, 2.6, FUSION_CENTER.z);
+    this.scene.add(g);
+    this.reactor = g;
+    this.reactorSpeed = 1;
   }
 
   setHuman(cfg) {
@@ -219,7 +296,7 @@ export class Lobby {
       this.activeModel = null;
     }
     if (!creature) return;
-    const m = buildCreatureModel(creature.speciesId, { mutations: creature.mutations });
+    const m = buildCreatureModel(creature.speciesId, modelOpts(creature));
     m.scale.setScalar(0.55 * computeStats(creature).size);
     m.position.copy(ACTIVE_POS);
     this.scene.add(m);
@@ -234,7 +311,7 @@ export class Lobby {
     }
     this.labCreature = creature;
     if (!creature) return;
-    const m = buildCreatureModel(creature.speciesId, { mutations: creature.mutations });
+    const m = buildCreatureModel(creature.speciesId, modelOpts(creature));
     m.scale.setScalar(0.75 * computeStats(creature).size);
     m.position.set(LAB_POS.x, 0.4, LAB_POS.z);
     this.scene.add(m);
@@ -262,6 +339,34 @@ export class Lobby {
     m.userData.previewLabel = label;
     this.scene.add(m);
     this.previewModel = m;
+  }
+
+  // a real (solid) creature on the second pedestal: fusion slot B
+  setPreviewCreature(creature) {
+    this.setPreview(null);
+    if (!creature) return;
+    const m = buildCreatureModel(creature.speciesId, modelOpts(creature));
+    m.scale.setScalar(0.75 * computeStats(creature).size);
+    m.position.set(PREVIEW_POS.x, 0.4, PREVIEW_POS.z);
+    this.scene.add(m);
+    this.previewModel = m;
+  }
+
+  clearFusionModel() {
+    if (this.fusionModel) {
+      this.scene.remove(this.fusionModel);
+      disposeObject(this.fusionModel);
+      this.fusionModel = null;
+    }
+  }
+
+  async playFusion(a, b, result, tier) {
+    this.busy = true;
+    try {
+      await new FusionAnimation(this, a, b, result, tier).play();
+    } finally {
+      this.busy = false;
+    }
   }
 
   setPreset(name, instant = false) {
@@ -389,12 +494,22 @@ export class Lobby {
     this.tweens.update(dt);
     this.updateCamera(dt);
     if (this.human) this.human.userData.update(t, dt);
-    for (const m of [this.activeModel, this.labModel, this.previewModel, this.producedModel]) {
+    for (const m of [this.activeModel, this.labModel, this.previewModel, this.producedModel, this.fusionModel]) {
       if (m) m.userData.update(t, dt);
     }
     if (this.activeModel) this.activeModel.rotation.y = 0.3 + Math.sin(t * 0.7) * 0.35;
     if (this.labModel && !this.busy) this.labModel.rotation.y += dt * 0.6;
-    if (this.previewModel) this.previewModel.rotation.y -= dt * 0.6;
+    if (this.previewModel && !this.busy) this.previewModel.rotation.y -= dt * 0.6;
+    if (this.fusionModel && !this.busy) this.fusionModel.rotation.y += dt * 0.8;
+    if (this.reactor) {
+      this.reactorRings[0].rotation.z += dt * this.reactorSpeed;
+      this.reactorRings[1].rotation.z -= dt * this.reactorSpeed * 1.6;
+      this.reactorRings[1].rotation.y = Math.sin(t * 0.8) * 0.4;
+      this.reactorCore.rotation.y += dt * 2 * this.reactorSpeed;
+      this.reactor.position.y = 2.6 + Math.sin(t * 1.5) * 0.08;
+    }
+    if (this.shopGlass) for (const [i, g] of this.shopGlass.entries()) g.material.emissiveIntensity = 0.8 + Math.sin(t * 3 + i) * 0.2;
+    if (this.neon) this.neon.material.opacity = Math.random() < 0.015 ? 0.3 : 1;
     this.labLight.intensity = 13 + Math.sin(t * 7) * 2 + (Math.random() < 0.02 ? -9 : 0);
     // bubbles in tubes + mutation auras
     if (Math.random() < 0.3) {

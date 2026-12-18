@@ -1,14 +1,14 @@
-// Panel: the evolution lab — evolve, feed, mutate, fuse and compare creatures.
+// Panel: the evolution lab — evolve, feed, mutate and compare creatures.
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { computeStats, displayName, xpForLevel, TRAITS } from '../creatures/Creature.js';
-import { getEvolutionOptions, evolve, feedCreature, applyMutagen, removeMutation, previewFusion, fuse, FUSION_COST } from '../creatures/EvolutionSystem.js';
+import { getEvolutionOptions, evolve, feedCreature, applyMutagen, removeMutation} from '../creatures/EvolutionSystem.js';
 import { MUTATIONS, COMBOS, MAX_MUTATIONS } from '../creatures/MutationSystem.js';
 import { isDiscovered } from '../creatures/Kackdex.js';
 import { RARITIES, ELEMENTS } from '../inventory/FoodDatabase.js';
-import { thumbAttr } from './Thumbnailer.js';
+import { thumbAttr, creatureThumb } from './Thumbnailer.js';
 import { esc, diff } from './dom.js';
 
-const SUBTABS = [['evolution', 'Evolution'], ['futter', 'Füttern'], ['mutation', 'Mutation'], ['fusion', 'Fusion'], ['vergleich', 'Vergleich']];
+const SUBTABS = [['evolution', 'Evolution'], ['futter', 'Füttern'], ['mutation', 'Mutation'], ['vergleich', 'Vergleich']];
 const UNMUTATE_COST = 20;
 
 export class EvolutionUI {
@@ -21,6 +21,8 @@ export class EvolutionUI {
     this.previewTo = null;
     this.modelKey = '';
   }
+
+  onOpen() { this.modelKey = ''; this.previewKey = ''; }
 
   statsTable(a, b, labelA, labelB) {
     const rows = [['LP', 'hp'], ['Angriff', 'atk'], ['Tempo', 'spd'], ['Größe', 'size']];
@@ -64,12 +66,7 @@ export class EvolutionUI {
     let pv = null;
     let pvMuts = c.mutations;
     let pvLabel = '';
-    if (this.sub === 'fusion' && partner) {
-      const f = previewFusion(c, partner);
-      pv = f.result.speciesId;
-      pvMuts = f.result.mutations;
-      pvLabel = 'Fusionsergebnis';
-    } else if (this.sub === 'vergleich' && partner) {
+    if (this.sub === 'vergleich' && partner) {
       pv = partner.speciesId;
       pvMuts = partner.mutations;
       pvLabel = `Vergleich: ${displayName(partner)}`;
@@ -84,7 +81,7 @@ export class EvolutionUI {
       <h2>Evolutionslabor</h2>
       <label class="field"><span>Kreatur</span><select data-sel="creature">${save.creatures.map((x) => `<option value="${x.uid}" ${x.uid === c.uid ? 'selected' : ''}>${esc(displayName(x))} (Lv ${x.level}, ${esc(getSpecies(x.speciesId).name)})</option>`).join('')}</select></label>
       <div class="lab-head">
-        <img class="thumb" data-thumb="${thumbAttr(c.speciesId, c.mutations)}">
+        <img class="thumb" data-thumb="${creatureThumb(c)}">
         <div><b>${esc(displayName(c))}</b> · ${esc(sp.name)} · Lv ${c.level} <small>(${c.xp}/${xpForLevel(c.level)} XP)</small><br>
         <span class="tag" style="background:${RARITIES[sp.rarity].color}">${RARITIES[sp.rarity].name}</span> <span class="tag" style="background:${ELEMENTS[sp.element].color}">${ELEMENTS[sp.element].name}</span>
         ${c.mutations.map((m) => `<span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span>`).join(' ')}
@@ -132,7 +129,7 @@ export class EvolutionUI {
     const seen = this.game.save.kackdex.mutationsSeen;
     return `
       <div class="small">Mutationen (${c.mutations.length}/${MAX_MUTATIONS}):</div>
-      ${c.mutations.map((m) => `<div class="mut-row"><span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span><small>${esc(MUTATIONS[m].effect)}</small><button class="btn small" data-act="unmutate" data-m="${m}">Entfernen (🧻 ${UNMUTATE_COST})</button></div>`).join('') || '<p class="muted small">Keine Mutationen.</p>'}
+      ${c.mutations.map((m) => `<div class="mut-row"><span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span><small>${esc(MUTATIONS[m].effect)}</small><button class="btn small" data-act="unmutate" data-m="${m}">Entfernen (🪙 ${UNMUTATE_COST})</button></div>`).join('') || '<p class="muted small">Keine Mutationen.</p>'}
       <h3>Mutagene anwenden</h3>
       <div class="grid">${mutagens.map(({ item, count }) => `
         <button class="item" data-act="mutate" data-id="${item.id}" style="--rar:${MUTATIONS[item.grants].color}" title="${esc(MUTATIONS[item.grants].effect)}" ${c.mutations.includes(item.grants) || c.mutations.length >= MAX_MUTATIONS ? 'disabled' : ''}>
@@ -143,22 +140,6 @@ export class EvolutionUI {
         const sp = getSpecies(cb.species);
         return `<tr><td>${show ? `${MUTATIONS[cb.a].name} + ${MUTATIONS[cb.b].name}` : '??? + ???'}</td><td>→</td><td>${isDiscovered(this.game.save, sp.id) ? esc(sp.name) : '???'}</td></tr>`;
       }).join('')}</table>`;
-  }
-
-  render_fusion(c, options, partner, others) {
-    if (!others.length) return '<p class="muted">Du brauchst mindestens zwei Kreaturen für eine Fusion.</p>';
-    const f = previewFusion(c, partner);
-    const sp = getSpecies(f.result.speciesId);
-    return `
-      <p class="small muted">Die zweite Kreatur wird verbraucht. Mutationen und Eigenschaften werden vereint (max. 3), Boni addiert, Level steigt.</p>
-      <label class="field"><span>Partner</span><select data-sel="partner">${others.map((x) => `<option value="${x.uid}" ${x.uid === partner.uid ? 'selected' : ''}>${esc(displayName(x))} (Lv ${x.level}, ${esc(getSpecies(x.speciesId).name)})</option>`).join('')}</select></label>
-      <div class="evo ok"><div class="evo-head"><img class="thumb" data-thumb="${thumbAttr(sp.id, f.result.mutations)}"><div><b>Ergebnis: ${esc(sp.name)}</b> · Lv ${f.result.level}<br>
-        ${f.result.mutations.map((m) => `<span class="tag mut" style="background:${MUTATIONS[m].color}">${MUTATIONS[m].name}</span>`).join(' ')}
-        ${f.result.traits.map((t) => `<span class="tag trait">${esc(TRAITS[t].name)}</span>`).join(' ')}</div></div>
-        ${f.combo && f.combo.species !== sp.id ? `<div class="small new">Mutationskombination! Danach ist die Spezialform „${isDiscovered(this.game.save, f.combo.species) ? esc(getSpecies(f.combo.species).name) : '???'}“ im Evolutions-Tab freischaltbar.</div>` : ''}
-        ${this.statsTable(computeStats(c), f.stats, 'Jetzt', 'Danach')}
-        <button class="btn go" data-act="fuse" ${this.game.save.currency >= FUSION_COST ? '' : 'disabled'}>🧬 FUSIONIEREN (🧻 ${FUSION_COST})</button>
-      </div>`;
   }
 
   render_vergleich(c, options, partner, others) {
@@ -206,7 +187,7 @@ export class EvolutionUI {
     } else if (act === 'mutate') {
       const res = applyMutagen(c, save, b.dataset.id);
       if (!res.ok) { this.game.audio.play('deny'); ui.toast(esc(res.reason)); return; }
-      this.game.audio.play('special');
+      this.game.audio.play('newMutation');
       this.game.lobby.labBurst([MUTATIONS[res.mutation].color, '#ffffff']);
       ui.toast(`🧪 Mutation <b>${MUTATIONS[res.mutation].name}</b> erfolgreich!`, 'good');
       if (res.combo) {
@@ -218,27 +199,13 @@ export class EvolutionUI {
       this.game.persist();
       this.lui.refresh();
     } else if (act === 'unmutate') {
-      if (save.currency < UNMUTATE_COST) { this.game.audio.play('deny'); ui.toast(`Benötigt ${UNMUTATE_COST} Klopapier.`); return; }
+      if (save.currency < UNMUTATE_COST) { this.game.audio.play('deny'); ui.toast(`Benötigt ${UNMUTATE_COST} Kackcoins.`); return; }
       save.currency -= UNMUTATE_COST;
       removeMutation(c, b.dataset.m);
       this.game.audio.play('flush');
       if (save.activeCreature === c.uid) this.game.lobby.setActiveCreature(c);
       this.game.persist();
       this.lui.refresh();
-    } else if (act === 'fuse') {
-      const partner = save.creatures.find((x) => x.uid === this.partnerUid);
-      if (!partner) return;
-      ui.confirm(`${esc(displayName(partner))} wird mit ${esc(displayName(c))} verschmolzen und verschwindet.`, 'Fusionieren', () => {
-        const res = fuse(save, c.uid, partner.uid);
-        if (!res.ok) { this.game.audio.play('deny'); ui.toast(esc(res.reason)); return; }
-        this.game.audio.play('evolveDone');
-        this.game.audio.play('fart', { power: 1.2 });
-        this.game.lobby.labBurst(['#c46bff', '#7cff4f', '#ffffff']);
-        ui.toast(`🧬 Fusion geglückt: <b>${esc(displayName(res.creature))}</b> Lv ${res.creature.level}${res.isNew ? ' · Neuer Kackdex-Eintrag!' : ''}`, 'good');
-        this.game.lobby.setActiveCreature(save.creatures.find((x) => x.uid === save.activeCreature) || null);
-        this.game.persist();
-        this.lui.refresh();
-      });
     }
   }
 }

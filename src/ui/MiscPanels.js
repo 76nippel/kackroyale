@@ -1,5 +1,6 @@
 // Panels: upgrades shop, achievements/highscores, options.
-import { UPGRADES, upgradeLevel, buyUpgrade, ACHIEVEMENTS, CURRENCY } from '../systems/ProgressionSystem.js';
+import { UPGRADES, upgradeLevel, buyUpgrade, ACHIEVEMENTS, CURRENCY, CRYSTALS, rewardLabel, playerXpFor } from '../systems/ProgressionSystem.js';
+import { refreshQuests, questProgress, claimQuest, dayIndex } from '../progression/DailyQuestSystem.js';
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { dexProgress } from '../creatures/Kackdex.js';
 import { esc } from './dom.js';
@@ -53,7 +54,7 @@ export class AchievementsUI {
     const dp = dexProgress(save);
     root.innerHTML = `
       <h2>Erfolge <small>${done}/${ACHIEVEMENTS.length}</small></h2>
-      ${ACHIEVEMENTS.map((a) => `<div class="ach-row ${save.achievements[a.id] ? 'done' : ''}"><b>${save.achievements[a.id] ? '🏆' : '🔒'} ${esc(a.name)}</b><span>${esc(a.desc)}</span></div>`).join('')}
+      ${ACHIEVEMENTS.map((a) => `<div class="ach-row ${save.achievements[a.id] ? 'done' : ''}"><b>${save.achievements[a.id] ? '🏆' : '🔒'} ${esc(a.name)}</b><span>${esc(a.desc)}</span><small class="reward">🎁 ${rewardLabel(a.reward)}</small></div>`).join('')}
       <h2>Highscores</h2>
       ${save.highscores.length ? `<table class="cmp"><tr><th>#</th><th>Punkte</th><th>Welle</th><th>Kills</th><th>Kreatur</th></tr>
         ${save.highscores.map((h, i) => `<tr><td>${i + 1}</td><td>${h.score}</td><td>${h.wave}</td><td>${h.kills}</td><td>${esc(getSpecies(h.species)?.name || h.species)}</td></tr>`).join('')}</table>` : '<p class="muted">Noch keine Runden gespielt.</p>'}
@@ -64,8 +65,55 @@ export class AchievementsUI {
         <tr><td>Kackwürste produziert</td><td>${s.produced}</td></tr><tr><td>Evolutionen</td><td>${s.evolutions}</td></tr>
         <tr><td>Fusionen</td><td>${s.fusions}</td></tr><tr><td>Gegenstände gesammelt</td><td>${s.itemsCollected}</td></tr>
         <tr><td>Geheimräume</td><td>${s.secretsFound}</td></tr><tr><td>Kackdex</td><td>${dp.found}/${dp.total} (${dp.percent}%)</td></tr>
+        <tr><td>Elite-Gegner</td><td>${s.eliteKills}</td></tr><tr><td>Shop-Käufe</td><td>${s.shopBuys}</td></tr>
+        <tr><td>Legendäre Fusionen</td><td>${s.legendaryFusions}</td></tr><tr><td>Aufgaben erledigt</td><td>${s.questsDone}</td></tr>
+        <tr><td>Spielerlevel</td><td>${save.player.level}</td></tr>
         <tr><td>Spielzeit</td><td>${Math.floor(s.playTime / 60)} min</td></tr>
       </table>`;
+  }
+}
+
+export class QuestsUI {
+  constructor(lobbyUI) {
+    this.lui = lobbyUI;
+    this.game = lobbyUI.game;
+    this.preset = 'overview';
+  }
+
+  row(q) {
+    const p = questProgress(this.game.save, q);
+    if (!p.def) return '';
+    const pct = Math.round((p.value / p.def.target) * 100);
+    return `<div class="quest ${q.claimed ? 'claimed' : p.done ? 'ready' : ''}">
+      <div><b>${esc(p.def.text)}</b><div class="sbar"><i style="width:${pct}%;background:${p.done ? '#7cff4f' : '#ffb52e'}"></i></div>
+      <small>${p.value}/${p.def.target} · 🎁 ${rewardLabel(p.def.reward)}</small></div>
+      ${q.claimed ? '<span class="tag">✔ Abgeholt</span>' : `<button class="btn ${p.done ? 'go' : ''}" data-claim="${q.id}" ${p.done ? '' : 'disabled'}>Abholen</button>`}
+    </div>`;
+  }
+
+  render(root) {
+    const save = this.game.save;
+    if (refreshQuests(save)) this.game.persist();
+    const msLeft = (dayIndex() + 1) * 86400000 + new Date().getTimezoneOffset() * 60000 - Date.now();
+    const pl = save.player;
+    root.innerHTML = `
+      <div class="area-head quests"><h2>📜 Aufgaben</h2><p>Täglich 3 neue Aufgaben, jede Woche 2 große. Belohnungen in ${CURRENCY.icon} und ${CRYSTALS.icon}.</p></div>
+      <div class="small">Spielerlevel <b>${pl.level}</b> · ${pl.xp}/${playerXpFor(pl.level)} XP</div>
+      <h3>Tagesaufgaben <small>neu in ${Math.max(0, Math.floor(msLeft / 3600000))} h ${Math.max(0, Math.floor((msLeft % 3600000) / 60000))} min</small></h3>
+      ${save.quests.daily.map((q) => this.row(q)).join('')}
+      <h3>Wochenaufgaben</h3>
+      ${save.quests.weekly.map((q) => this.row(q)).join('')}`;
+    root.onclick = (e) => {
+      const b = e.target.closest('[data-claim]');
+      if (!b || b.disabled) return;
+      const res = claimQuest(save, b.dataset.claim);
+      if (!res.ok) { this.game.audio.play('deny'); this.lui.ui.toast(esc(res.reason)); return; }
+      this.game.audio.play('coin');
+      this.lui.ui.toast(`📜 Aufgabe erledigt: ${res.text}`, 'good');
+      this.game.checkAchievementsToast?.();
+      this.game.persist();
+      this.lui.refresh();
+    };
   }
 }
 

@@ -8,7 +8,7 @@ Ein vollständig spielbares 3D-Browsergame (Vite + Three.js, alles prozedural, k
 npm install
 npm run dev      # Entwicklungsserver, http://localhost:5173
 npm run build    # Produktions-Build nach dist/
-npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution, Fusion)
+npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution, Fusion, Shop, Aufgaben, Arena-Biome)
 ```
 
 `dist/` ist bereits gebaut und läuft auf jedem statischen Webserver (z. B. `npx vite preview`).
@@ -19,9 +19,9 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 2. **Füttern**: Essen in die Futterplätze legen. Elemente bestimmen die Art, Essen gibt Werteboni, Mutationschancen und zufällige Eigenschaften
 3. **PRODUZIEREN**: animierte Sequenz (essen → aufblähen → Klo → PLOPP)
 4. **Arena**: Wellen von Hygiene-Monstern, alle 5 Wellen ein Boss
-5. Beute (Essen, Material, Mutagene, Klopapier) wandert ins Inventar
-6. **Labor**: entwickeln, füttern, mutieren, fusionieren, vergleichen
-7. **Upgrades** kaufen, Kackdex füllen, Erfolge sammeln, und von vorn
+5. Beute (Essen, Material, Mutagene, Kackcoins, Mutationskristalle) wandert ins Inventar
+6. **Shop**, **Fusionslabor**, **Evolutionslabor**: kaufen, verschmelzen, entwickeln, mutieren
+7. **Aufgaben** abholen, **Upgrades** kaufen, Kackdex füllen, Erfolge sammeln, und von vorn
 
 ## Steuerung (Arena)
 
@@ -32,21 +32,24 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 | Linksklick | Angriff, jeder 3. Treffer ist ein Slam |
 | Leertaste | Furz-Jump, in der Luft nochmal = Doppel-Furz, harte Landung = Stampfer |
 | Shift | Sprint |
-| E | Spezialfähigkeit (abhängig vom Element) |
+| E | Spezialfähigkeit (Element, Spezialform oder Salmonellen/Hämorrhoiden; Kombi-Arten feuern zwei) |
 | Mausrad | Zoom |
 | Esc / P | Pause |
 
-## Inhalt
+## Inhalt (THE ULTIMATE FUSION UPDATE)
 
-- 43 Kreaturen in 12 Evolutionslinien mit alternativen Wegen, 5 geheime Spezialformen durch Mutationskombinationen
-- 9 Mutationen mit eigenen Werten, Effekten im Kampf, Modellteilen und Partikeln
-- 49 Gegenstände (Lebensmittel, Evolutionsmaterialien, Mutagene) in 6 Seltenheiten
-- 5 Gegnertypen mit eigener KI, 3 Bosse mit je 3 Spezialangriffen
-- Arena mit Schleimpfützen, Stachelfallen, Klo-Geysiren, Geheimraum mit Schatztruhe und Abfluss-Portal
-- 10 Element-Spezialfähigkeiten, Statuseffekte (Brand, Gift, Verlangsamung, Betäubung)
-- 7 Upgrades, 18 Erfolge, Top-10-Highscores, Statistik
-- Synthetisierte Sounds und Musik (Web Audio)
-- Versioniertes Save-System mit Prüfsumme, Backup, Migration, Export/Import
+- **99 Kreaturen** mit echten Modellunterschieden (15 Körperformen, viele Anbauteile) und Idle-Animationen, 6 geheime Arten
+- **Dynamische Fusionsnamen** (`src/creatures/NameGenerator.js`): Wortbanken für Element, Mutation, Humor, Dämonen, Wissenschaft und Memes; je seltener, desto epischer (mythisch = Name mit Titel); jeder Name ist einmalig, wird gespeichert und kann umbenannt werden
+- **11 Mutationen** inkl. Salmonellen und Hämorrhoiden, **22 Mutationskombinationen** mit eigenen Arten
+- **Fusionslabor**: 2 Slots, 5 Fusionsstufen (45/30/15/8/2 %, verbesserbar durch Level, Kristalle, Material, Upgrade), 12 Rezepte, Duplikat-Varianten, Historie, 9-stufige Animation
+- **KACKROYALE MARKET** mit zwei Währungen (Kackcoins 🪙, Mutationskristalle 💠): 11 Kategorien, Kaufbestätigung, Vorrat, Ausverkauft, Tages-, Sonder- und Wochenangebote, Gratis-Belohnung, Verkaufen
+- **Arena 2.0**: 5 Biome (Kloaken-Katakomben, Lava-Toilette, Gift-Sumpf, Dämonen-Darm, Galaktischer Abort) mit eigener Beleuchtung, Musik, Gegnern und Flüssen; bewegliche Plattformen, Falltüren, Explosionsfässer, Kisten, Rotations-Feger, Teleporter, Giftschlote, versteckte Kristalle, Boss-Portale
+- **8 Bosse** mit zwei Phasen (5 neue: Kloakenkönig, Lava-Darmzerstörer, Salmonellen-Satan, Hämorrhoiden-Colossus, Galaktischer Abortgott), **10 Gegnertypen**, Elite-Gegner
+- **7 Arena-Events** (Goldregen, Elite-Invasion, Gefahrenzone, Meteore, Schatzkammer, Doppelte Punkte, Kristallregen)
+- **60+ Gegenstände** mit Preis, Stapelgröße und Verwendung, darunter Fusionskern, DNA-Probe, Kosmischer Kristall, Legendäre Toilettenessenz
+- **30 Erfolge mit Belohnungen**, Tages- und Wochenaufgaben, Spielerlevel, Skins und Accessoires
+- Synthetisierte Sounds (Kauf, Fusion, legendäre Fusion, Entdeckung, Mutation, Boss, Events) und 5 Biom-Musikstücke
+- Versioniertes Save-System (v3) mit Prüfsumme, Backup und Migration alter Spielstände
 
 ## Struktur
 
@@ -54,8 +57,12 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 src/
   main.js
   game/       Game, Arena, Player, Enemy, CombatSystem, Camera, Input
+  arena/      ArenaBiomeDatabase, ArenaHazards, ArenaEvents, BossSystem, BiomeEnemies
+  fusion/     FusionDatabase, FusionSystem, FusionAnimation, FusionUI
+  shop/       ShopDatabase, Shop, ShopUI
+  progression/ DailyQuestSystem
   lobby/      Lobby, HumanModel, HumanCustomizer, FeedingSystem, ProductionAnimation
-  creatures/  CreatureDatabase, Creature, CreatureModel, EvolutionSystem, MutationSystem, Kackdex
+  creatures/  CreatureDatabase, ExpandedCreatureDatabase, NameGenerator, Cosmetics, Creature, CreatureModel, EvolutionSystem, MutationSystem, Kackdex
   inventory/  Inventory, FoodDatabase
   ui/         UI, HUD, MainMenu, LobbyUI, FeedPanel, InventoryUI, KackdexUI, CollectionUI, EvolutionUI, MiscPanels, Thumbnailer
   systems/    SaveSystem, ProgressionSystem, Audio

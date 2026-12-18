@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { emojiSprite, easeInOut, easeOutBack, lerp } from '../render/ps1.js';
 import { getItem } from '../inventory/FoodDatabase.js';
 import { buildCreatureModel } from '../creatures/CreatureModel.js';
-import { computeStats } from '../creatures/Creature.js';
+import { computeStats, modelOpts } from '../creatures/Creature.js';
 
 const GREEN = new THREE.Color('#8ac83a');
 const RED = new THREE.Color('#e83a2a');
@@ -117,7 +117,7 @@ export class ProductionAnimation {
 
     // 6) creature pops out of the toilet
     const c = this.creature;
-    const model = buildCreatureModel(c.speciesId, { mutations: c.mutations });
+    const model = buildCreatureModel(c.speciesId, modelOpts(c));
     const finalScale = 0.6 * computeStats(c).size;
     L.scene.add(model);
     L.producedModel = model;

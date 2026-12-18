@@ -39,23 +39,26 @@ export class MainMenu {
     const s = this.ui.game.save;
     const dp = dexProgress(s);
     const best = s.highscores[0]?.score ?? 0;
-    this.el.querySelector('.menu-foot').textContent = `Kackdex ${dp.found}/${dp.total} (${dp.percent}%) · Highscore ${best} · 🧻 ${s.currency}`;
+    this.el.querySelector('.menu-foot').textContent = `Kackdex ${dp.found}/${dp.total} (${dp.percent}%) · Highscore ${best} · 🪙 ${s.currency} · 💠 ${s.crystals}`;
   }
 
   showHelp() {
     this.ui.modal(`
       <h3>So funktioniert KACKROYALE</h3>
       <ol class="help">
-        <li><b>Mensch customizen</b> – in der Lobby unter „Mensch“.</li>
+        <li><b>Mensch customizen</b> – in der Lobby unter „Customizing“.</li>
         <li><b>Füttern</b> – Lebensmittel in die Futterplätze legen. Die Zutaten bestimmen Art, Werte, Mutationen und Eigenschaften der Kackwurst.</li>
         <li><b>PRODUZIEREN</b> – dein Mensch frisst, bläht sich auf und … PLOPP.</li>
-        <li><b>Arena</b> – überlebe Wellen von Hygiene-Monstern, besiege Bosse, sammle Essen und Klopapier.</li>
-        <li><b>Labor</b> – Kreaturen füttern, entwickeln, mutieren, fusionieren und vergleichen.</li>
+        <li><b>Arena</b> – 5 Biome mit eigenen Gegnern, Gefahren, Events und Bossen. Besiege den Boss eines Bioms, um das nächste freizuschalten.</li>
+        <li><b>Shop</b> – Kackcoins 🪙 und Mutationskristalle 💠 ausgeben: Kapseln, Futter, Materialien, Skins, Accessoires, Booster, Tages- und Wochenangebote.</li>
+        <li><b>Fusionslabor</b> – zwei Kreaturen verschmelzen. Jede Fusion bekommt einen einzigartigen Namen. Kristalle und Fusionsmaterialien verbessern die Chancen.</li>
+        <li><b>Evolutionslabor</b> – Kreaturen füttern, entwickeln, mutieren und vergleichen.</li>
+        <li><b>Aufgaben</b> – tägliche und wöchentliche Aufgaben mit Belohnungen.</li>
         <li><b>Kackdex</b> – sammle alle ${SPECIES_LIST.length} Arten. Mutationskombinationen erzeugen geheime Spezialformen!</li>
       </ol>
       <h3>Arena-Steuerung</h3>
       <p>WASD bewegen · Maus umsehen (Klick fängt die Maus, ohne Fangen: rechte Maustaste halten) · Linksklick angreifen, jeder 3. Treffer ist ein Slam · Leertaste Furz-Jump, in der Luft nochmal = Doppel-Furz, harte Landung = Stampfer · Shift Sprint · E Spezialfähigkeit · Mausrad Zoom · Esc oder P Pause</p>
-      <p class="muted">Tipp: Die rissige Wand im Norden der Arena verbirgt etwas …</p>
+      <p class="muted">Tipp: Die rissige Wand im Norden verbirgt etwas … und in jeder Arena liegen 3 versteckte Kristalle.</p>
       <div class="row end"><button class="btn" data-m="ok">Alles klar</button></div>`);
   }
 }

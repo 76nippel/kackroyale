@@ -1,7 +1,8 @@
-// Panel: owned creatures — choose active, rename, release, open in lab.
+// Panel: owned creatures — choose active, rename, dress up, release, open in lab.
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { xpForLevel, displayName, MAX_LEVEL } from '../creatures/Creature.js';
 import { RARITIES } from '../inventory/FoodDatabase.js';
+import { SKINS, ACCESSORIES } from '../creatures/Cosmetics.js';
 import { esc } from './dom.js';
 
 export function releaseValue(c) {
@@ -14,6 +15,14 @@ export class CollectionUI {
     this.lui = lobbyUI;
     this.game = lobbyUI.game;
     this.preset = 'collection';
+  }
+
+  cosmeticSelects(c) {
+    const co = this.game.save.cosmetics;
+    if (!co.skins.length && !co.accessories.length) return '';
+    const opt = (id, name, cur) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(name)}</option>`;
+    return `<select class="mini" data-cos="skin" data-uid="${c.uid}" title="Skin"><option value="">🎨 Standard</option>${co.skins.filter((k) => SKINS[k]).map((k) => opt(k, SKINS[k].name, c.skin)).join('')}</select>
+      <select class="mini" data-cos="accessory" data-uid="${c.uid}" title="Accessoire"><option value="">👒 Keins</option>${co.accessories.filter((k) => ACCESSORIES[k]).map((k) => opt(k, `${ACCESSORIES[k].icon} ${ACCESSORIES[k].name}`, c.accessory)).join('')}</select>`;
   }
 
   render(root) {
@@ -32,11 +41,22 @@ export class CollectionUI {
             <button class="btn small" data-act="arena" data-uid="${c.uid}">⚔ Arena</button>
             <button class="btn small" data-act="lab" data-uid="${c.uid}">🧪 Labor</button>
             <button class="btn small" data-act="rename" data-uid="${c.uid}">✎</button>
-            <button class="btn small danger" data-act="release" data-uid="${c.uid}" title="Freilassen gegen Klopapier">Spülen (🧻 ${releaseValue(c)})</button>
+            ${this.cosmeticSelects(c)}
+            <button class="btn small danger" data-act="release" data-uid="${c.uid}" title="Freilassen gegen Kackcoins">Spülen (🪙 ${releaseValue(c)})</button>
           </div>`;
         return this.lui.ui.creatureCard(c, extra);
       }).join('')}`;
 
+    root.onchange = (e) => {
+      const kind = e.target.dataset.cos;
+      const c = kind && save.creatures.find((x) => x.uid === Number(e.target.dataset.uid));
+      if (!c) return;
+      c[kind] = e.target.value || null;
+      this.game.audio.play('buy');
+      if (save.activeCreature === c.uid) this.game.lobby.setActiveCreature(c);
+      this.game.persist();
+      this.lui.refresh();
+    };
     root.onclick = (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
@@ -61,7 +81,7 @@ export class CollectionUI {
         this.lui.ui.modal(`<h3>Umbenennen</h3><input type="text" maxlength="20" class="wide" value="${esc(displayName(c))}" data-in><div class="row end"><button class="btn" data-m="cancel">Abbrechen</button><button class="btn go" data-m="ok">Speichern</button></div>`, (a, box) => {
           if (a === 'ok') {
             const v = box.querySelector('[data-in]').value.trim().slice(0, 20);
-            c.nickname = v && v !== getSpecies(c.speciesId).name ? v : null;
+            c.nickname = v && v !== (c.fusionName || getSpecies(c.speciesId).name) ? v : null;
             this.game.persist();
             this.lui.refresh();
           }
@@ -69,7 +89,7 @@ export class CollectionUI {
         });
       } else if (act === 'release') {
         const value = releaseValue(c);
-        this.lui.ui.confirm(`${esc(displayName(c))} (Lv ${c.level}) wird runtergespült. Du bekommst ${value} Klopapier. Der Kackdex-Eintrag bleibt.`, 'Runterspülen', () => {
+        this.lui.ui.confirm(`${esc(displayName(c))} (Lv ${c.level}) wird runtergespült. Du bekommst ${value} Kackcoins. Der Kackdex-Eintrag bleibt.`, 'Runterspülen', () => {
           save.creatures = save.creatures.filter((x) => x.uid !== uid);
           save.currency += value;
           if (save.activeCreature === uid) save.activeCreature = save.creatures[0]?.uid ?? null;

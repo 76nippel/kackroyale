@@ -6,12 +6,24 @@ import { COMBOS, MUTATIONS } from '../src/creatures/MutationSystem.js';
 import { computeProduction } from '../src/lobby/FeedingSystem.js';
 import { createCreature, addXp, computeStats } from '../src/creatures/Creature.js';
 import { defaultSave, serialize, deserialize, SaveSystem, SAVE_KEY } from '../src/systems/SaveSystem.js';
-import { getEvolutionOptions, evolve, applyMutagen, fuse, feedCreature } from '../src/creatures/EvolutionSystem.js';
+import { getEvolutionOptions, evolve, applyMutagen, feedCreature } from '../src/creatures/EvolutionSystem.js';
+import { fuse, fusionChances, planFusion } from '../src/fusion/FusionSystem.js';
+import { RECIPES, FUSION_TIERS } from '../src/fusion/FusionDatabase.js';
+import { generateFusionName } from '../src/creatures/NameGenerator.js';
+import { CATALOG } from '../src/shop/ShopDatabase.js';
+import { buy, sell, claimFreeReward, currentOffers, inAssortment } from '../src/shop/Shop.js';
+import { refreshQuests, questProgress, claimQuest } from '../src/progression/DailyQuestSystem.js';
+import { addPlayerXp } from '../src/systems/ProgressionSystem.js';
 import { buyUpgrade, checkAchievements, recordHighscore } from '../src/systems/ProgressionSystem.js';
 import { dexProgress, registerCreature } from '../src/creatures/Kackdex.js';
 
 test('database integrity', () => {
-  assert.ok(SPECIES_LIST.length >= 30, 'at least 30 species');
+  assert.ok(SPECIES_LIST.length >= 60, 'at least 60 species');
+  for (const r of RECIPES) for (const id of [r.a, r.b, r.result]) assert.ok(getSpecies(id), `recipe species ${id}`);
+  assert.ok(COMBOS.length >= 20, 'at least 20 combos');
+  assert.equal(new Set(COMBOS.map((c) => c.species)).size, COMBOS.length, 'each combo has its own form');
+  for (const it of Object.values(ITEMS)) assert.ok(it.price > 0 && it.stack > 0, `price/stack ${it.id}`);
+  for (const e of CATALOG) assert.ok(e.price.coins > 0 || e.price.crystals > 0, `catalog price ${e.key}`);
   const ids = new Set(SPECIES_LIST.map((s) => s.id));
   assert.equal(ids.size, SPECIES_LIST.length, 'unique ids');
   for (const s of SPECIES_LIST) {
@@ -41,7 +53,7 @@ test('production picks species by element and hints', () => {
   const always = () => 0.0;
   const p = computeProduction(['chili_schote', 'gefrorene_suppe'], always);
   assert.ok(p.mutations.includes('feuer') && p.mutations.includes('eis'));
-  assert.equal(p.speciesId, 'dampfhaufen');
+  assert.ok(getSpecies(p.speciesId).special, 'combo mutations create a special form');
 });
 
 test('save roundtrip, corruption fallback and sanitizing', () => {
@@ -87,12 +99,114 @@ test('xp, evolution, mutagen combo, fusion, upgrades', () => {
   assert.ok(feedCreature(c, s, 'normales_essen').ok);
   const d = createCreature(2, 'schleimi');
   s.creatures.push(d);
-  s.currency = 100;
-  assert.ok(fuse(s, 1, 2).ok);
+  s.currency = 1000;
+  const fr = fuse(s, 1, 2, {}, () => 0.01);
+  assert.ok(fr.ok, fr.reason);
   assert.equal(s.creatures.length, 1);
+  assert.ok(s.creatures[0].fusionName, 'fusion creature gets a name');
   assert.ok(buyUpgrade(s, 'magnet').ok);
   s.stats.produced = 1;
   assert.ok(checkAchievements(s).some((a) => a.id === 'erster_haufen'));
   assert.equal(recordHighscore(s, { score: 50, species: 'x' }), 1);
   assert.ok(dexProgress(s).found >= 2);
+});
+
+test('fusion chances, recipes, atomic failure and unique names', () => {
+  const s = defaultSave();
+  const a = createCreature(1, 'mini_kack', { level: 20 });
+  const b = createCreature(2, 'lava_kack', { level: 20 });
+  s.creatures.push(a, b);
+  const base = fusionChances(s, a, b);
+  assert.equal(Math.round(base.tiers.reduce((x, t) => x + t.chance, 0)), 100);
+  const boosted = fusionChances(s, a, b, { crystals: 3 });
+  assert.ok(boosted.tiers[4].chance > base.tiers[4].chance, 'crystals improve chances');
+  s.inventory.toilettenessenz = 1;
+  const g = fusionChances(s, a, b, { catalysts: ['toilettenessenz'] });
+  assert.equal(g.tiers[0].chance + g.tiers[1].chance + g.tiers[2].chance, 0, 'essence guarantees epic+');
+  s.currency = 0;
+  const before = JSON.stringify(s);
+  assert.equal(fuse(s, 1, 2).ok, false);
+  assert.equal(JSON.stringify(s), before, 'failed fusion changes nothing');
+  s.currency = 500;
+  const r = fuse(s, 1, 2, {}, () => 0.5);
+  assert.ok(r.ok);
+  assert.equal(r.creature.speciesId, 'lavabrut', 'recipe is guaranteed');
+  assert.equal(s.creatures.length, 1);
+  assert.ok(s.kackdex.discovered.lavabrut);
+  assert.equal(s.fusion.history.length, 1);
+  const used = [];
+  for (let i = 0; i < 60; i++) used.push(generateFusionName({ element: 'feuer', mutations: [] }, { element: 'gift', mutations: [] }, 'common', used));
+  assert.equal(new Set(used.map((n) => n.toLowerCase())).size, used.length, 'names never repeat');
+  const myth = generateFusionName({ element: 'kosmos', mutations: ['salmonellen'] }, { element: 'gold', mutations: [] }, 'mythical', []);
+  assert.ok(myth.includes(','), 'mythical names carry a title');
+  assert.equal(FUSION_TIERS.reduce((x, t) => x + t.chance, 0), 100);
+});
+
+test('shop: buy, stock, currency checks, sell, free reward', () => {
+  const s = defaultSave();
+  const now = Date.UTC(2026, 11, 18, 12);
+  s.currency = 0;
+  assert.equal(buy(s, { key: 'item:normales_essen' }, now).ok, false, 'no money, no buy');
+  s.currency = 1000;
+  const n0 = s.inventory.normales_essen;
+  assert.ok(buy(s, { key: 'item:normales_essen' }, now).ok);
+  assert.equal(s.inventory.normales_essen, n0 + 1);
+  assert.ok(s.currency < 1000);
+  const offers = currentOffers(now);
+  const o = offers.special[0];
+  s.currency = 100000; s.crystals = 1000;
+  assert.ok(buy(s, { offerId: o.id }, now).ok);
+  assert.equal(buy(s, { offerId: o.id }, now).reason, 'Ausverkauft');
+  assert.ok(buy(s, { key: 'creature:mini_kack' }, now).ok);
+  assert.ok(s.creatures.length === 1 && s.kackdex.discovered.mini_kack);
+  assert.ok(buy(s, { key: 'skin:neon' }, now).ok);
+  assert.equal(buy(s, { key: 'skin:neon' }, now).ok, false);
+  const coins = s.currency;
+  assert.ok(sell(s, 'dosenbohnen', 1).ok);
+  assert.ok(s.currency > coins);
+  assert.ok(claimFreeReward(s, now).ok);
+  assert.equal(claimFreeReward(s, now).ok, false, 'once per day');
+  assert.ok(claimFreeReward(s, now + 86400000).ok);
+  assert.ok(CATALOG.filter((e) => inAssortment(e, now)).length > 40);
+});
+
+test('quests and player level', () => {
+  const s = defaultSave();
+  const now = Date.UTC(2026, 11, 18, 12);
+  assert.ok(refreshQuests(s, now));
+  assert.equal(s.quests.daily.length, 3);
+  assert.equal(s.quests.weekly.length, 2);
+  assert.equal(refreshQuests(s, now), false);
+  const q = s.quests.daily[0];
+  const p0 = questProgress(s, q);
+  assert.equal(claimQuest(s, q.id).ok, false);
+  s.stats[p0.def.stat] += p0.def.target;
+  assert.ok(claimQuest(s, q.id).ok);
+  assert.equal(claimQuest(s, q.id).ok, false);
+  assert.ok(addPlayerXp(s, 5000) > 0);
+  assert.ok(s.player.level > 1);
+});
+
+test('arena biomes: data, boss rotation, unlocking', async () => {
+  const { BIOMES, BIOME_ORDER, bossForWave, recordBiomeRun, bossReward } = await import('../src/arena/ArenaBiomeDatabase.js');
+  const { BIOME_ENEMY_TYPES } = await import('../src/arena/BiomeEnemies.js');
+  const known = new Set(['ratte', 'buerste', 'seife', 'duftbombe', 'roboter', ...Object.keys(BIOME_ENEMY_TYPES)]);
+  const bosses = new Set(['kloschuessel', 'desinfektor', 'puempel', 'kloakenkoenig', 'lava_darmzerstoerer', 'salmonellen_satan', 'haemorrhoiden_colossus', 'abortgott']);
+  assert.equal(BIOME_ORDER.length, 5);
+  for (const id of BIOME_ORDER) {
+    const b = BIOMES[id];
+    for (const e of Object.keys(b.enemies)) assert.ok(known.has(e), `${id}: unknown enemy ${e}`);
+    for (const k of [b.boss, ...b.extraBosses]) assert.ok(bosses.has(k), `${id}: unknown boss ${k}`);
+    assert.equal(bossForWave(id, 5), b.boss, 'first boss wave = biome boss');
+  }
+  const s = defaultSave();
+  let r = recordBiomeRun(s, 'kloake', { wave: 6, score: 900, mainBossKilled: false, bossKills: 0 });
+  assert.equal(r.unlocked, null);
+  r = recordBiomeRun(s, 'kloake', { wave: 6, score: 500, mainBossKilled: true, bossKills: 1 });
+  assert.ok(r.completedNow);
+  assert.equal(r.unlocked, 'lava');
+  assert.deepEqual(s.arena.unlocked, ['kloake', 'lava']);
+  assert.equal(s.arena.best.kloake, 900);
+  assert.equal(recordBiomeRun(s, 'kloake', { wave: 1, score: 1, mainBossKilled: true, bossKills: 1 }).completedNow, false);
+  assert.ok(bossReward('galaxie', true).crystals > bossReward('kloake', true).crystals);
 });

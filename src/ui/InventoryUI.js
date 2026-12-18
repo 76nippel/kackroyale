@@ -2,6 +2,7 @@
 import { RARITIES, RARITY_KEYS, CATEGORIES, ELEMENTS, ITEMS } from '../inventory/FoodDatabase.js';
 import { MUTATIONS } from '../creatures/MutationSystem.js';
 import { feedSlots } from '../systems/ProgressionSystem.js';
+import { sell } from '../shop/Shop.js';
 import { esc } from './dom.js';
 
 export class InventoryUI {
@@ -27,10 +28,11 @@ export class InventoryUI {
         ${muts ? `<div class="small">Mutation: ${muts}</div>` : ''}
         ${it.grants ? `<div class="small">Verleiht: <span style="color:${MUTATIONS[it.grants].color}">${MUTATIONS[it.grants].name}</span> – ${esc(MUTATIONS[it.grants].effect)}</div>` : ''}
         <div class="small muted">Verwendung: ${esc(it.usage)}</div>
+        <div class="small">Shoppreis: 🪙 ${it.price} · Stapel ${count}/${it.stack}${it.sellable ? ` · Verkauf: 🪙 ${it.value}` : ' · unverkäuflich'}</div>
         <div class="row">
           ${it.category === 'food' ? '<button class="btn small" data-act="feed">Zum Füttern</button>' : ''}
-          ${it.category !== 'food' ? '<button class="btn small" data-act="lab">Ins Labor</button>' : ''}
-          <button class="btn small" data-act="sell">Verkaufen (🧻 ${it.value})</button>
+          ${it.category === 'fusion' ? '<button class="btn small" data-act="fusion">Ins Fusionslabor</button>' : it.category !== 'food' ? '<button class="btn small" data-act="lab">Ins Labor</button>' : ''}
+          ${it.sellable ? `<button class="btn small" data-act="sell">Verkaufen (🪙 ${it.value})</button>${count > 1 ? `<button class="btn small" data-act="sellall">Alle (🪙 ${it.value * count})</button>` : ''}` : ''}
         </div>
       </div>`;
   }
@@ -72,13 +74,14 @@ export class InventoryUI {
       if (it) { this.selected = it.dataset.id; this.game.audio.play('click'); this.lui.refresh(); return; }
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (!act || !sel) return;
-      if (act === 'sell') {
-        if (inv.remove(sel.id, 1)) {
-          this.game.save.currency += sel.value;
-          this.game.audio.play('coin');
-          this.game.persist();
-          this.lui.refresh();
-        }
+      if (act === 'sell' || act === 'sellall') {
+        const res = sell(this.game.save, sel.id, act === 'sell' ? 1 : inv.count(sel.id));
+        if (!res.ok) { this.game.audio.play('deny'); this.lui.ui.toast(esc(res.reason)); return; }
+        this.game.audio.play('coin');
+        this.game.persist();
+        this.lui.refresh();
+      } else if (act === 'fusion') {
+        this.lui.open('fusion');
       } else if (act === 'feed') {
         const free = inv.count(sel.id) - this.lui.feed.filter((x) => x === sel.id).length;
         if (this.lui.feed.length >= feedSlots(this.game.save) || free <= 0) {

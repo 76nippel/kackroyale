@@ -1,4 +1,4 @@
-// The arena mode: world, waves, bosses, loot, traps, secret room and run results.
+// The arena mode: biome world, waves, bosses, loot, traps, hazards, events, secret room and run results.
 import * as THREE from 'three';
 import { mat, basicMat, pixelTexture, tileTexture, grimeTexture, emojiSprite, disposeObject } from '../render/ps1.js';
 import { Particles } from '../render/Particles.js';
@@ -9,6 +9,9 @@ import { CombatSystem } from './CombatSystem.js';
 import { ITEMS, RARITIES, rollLoot } from '../inventory/FoodDatabase.js';
 import { MUTATIONS } from '../creatures/MutationSystem.js';
 import { buildToilet } from '../lobby/Lobby.js';
+import { getBiome, bossForWave } from '../arena/ArenaBiomeDatabase.js';
+import { ArenaHazards } from '../arena/ArenaHazards.js';
+import { ArenaEvents } from '../arena/ArenaEvents.js';
 
 const HALF = 32;
 const WALL_H = 5;
@@ -16,15 +19,18 @@ const SECRET = { minX: -6, maxX: 6, minZ: -43, maxZ: -HALF };
 const MAX_ALIVE = 32;
 
 export class Arena {
-  constructor(game, creature) {
+  constructor(game, creature, biomeId = 'kloake') {
     this.game = game;
     this.save = game.save;
     this.audio = game.audio;
     this.input = game.input;
     this.creature = creature;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#2a3018');
-    this.scene.fog = new THREE.Fog('#2a3018', 26, 70);
+    this.biomeId = biomeId;
+    this.biome = getBiome(biomeId);
+    this.gravity = this.biome.gravity;
+    this.scene.background = new THREE.Color(this.biome.sky);
+    this.scene.fog = new THREE.Fog(this.biome.sky, ...this.biome.fog);
     this.time = 0;
     this.paused = false;
     this.over = false;
@@ -43,11 +49,13 @@ export class Arena {
     this.particles = new Particles(this.scene, 4000);
     this.combat = new CombatSystem(this);
     this.buildWorld();
+    this.hazards = new ArenaHazards(this, HALF);
+    this.events = new ArenaEvents(this);
     this.player = new Player(this, creature, this.save);
     this.cam = new ThirdPersonCamera(game.aspect, this.bounds);
     this.cam.target.set(0, 0, 8);
     this.camera = this.cam.camera;
-    this.run = { kills: 0, bossKills: 0, items: {}, itemCount: 0, currency: 0, score: 0, xp: 0, wave: 0, secretFound: false, chestOpened: false, startTime: 0 };
+    this.run = { kills: 0, bossKills: 0, items: {}, itemCount: 0, currency: 0, score: 0, xp: 0, wave: 0, secretFound: false, chestOpened: false, startTime: 0, crystals: 0, eliteKills: 0, events: 0, mult: 1, mainBossKilled: false, secretCrystals: 0 };
     this.waveState = 'break';
     this.waveTimer = 3;
     this.queue = [];
@@ -55,9 +63,9 @@ export class Arena {
     this.foodTimer = 5;
     this.hud = game.ui.hud;
     this.hud.show(this);
-    this.hud.banner('MACH SIE FERTIG!', 'WASD · Maus · Linksklick · Leertaste · Shift · E');
+    this.hud.banner(this.biome.name, this.biome.desc);
     this.wasLocked = false;
-    this.audio.music('arena');
+    this.audio.music(this.biome.music);
   }
 
   get aliveCount() {
@@ -79,17 +87,18 @@ export class Arena {
 
   buildWorld() {
     const s = this.scene;
-    s.add(new THREE.HemisphereLight('#d8e0b0', '#4a3a1a', 1.7));
-    const moon = new THREE.DirectionalLight('#fff0d0', 1.6);
+    const B = this.biome;
+    s.add(new THREE.HemisphereLight(B.hemi[0], B.hemi[1], B.hemi[2]));
+    const moon = new THREE.DirectionalLight(B.sun, B.sunI);
     moon.position.set(10, 30, 15);
     s.add(moon);
-    for (const [x, z, c] of [[-20, -18, '#5aff3a'], [18, 14, '#5aff3a'], [0, 0, '#ffaa5a'], [0, -38, '#ffd23f']]) {
+    for (const [x, z, c] of [[-20, -18, B.lights[0]], [18, 14, B.lights[1]], [0, 0, B.lights[2]], [0, -38, B.lights[3]]]) {
       const l = new THREE.PointLight(c, 40, 22, 1.5);
       l.position.set(x, 5, z);
       s.add(l);
     }
 
-    const floorTex = pixelTexture(64, tileTexture('#6a6a52', '#5a5a44', 64, 4, 30), HALF / 2);
+    const floorTex = pixelTexture(64, tileTexture(B.floor[0], B.floor[1], 64, 4, 30), HALF / 2);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), mat('#ffffff', { map: floorTex }));
     floor.rotation.x = -Math.PI / 2;
     s.add(floor);
@@ -98,7 +107,7 @@ export class Arena {
     secretFloor.position.set(0, 0.002, -37.5);
     s.add(secretFloor);
 
-    const wallTex = pixelTexture(64, grimeTexture('#4a5a4a', ['#2a3a1a', '#5a4a2a', '#1a2a1a']), 1);
+    const wallTex = pixelTexture(64, grimeTexture(B.wall[0], B.wall[1]), 1);
     wallTex.repeat.set(8, 1);
     const wallMat = mat('#ffffff', { map: wallTex });
     const y = WALL_H / 2;
@@ -116,7 +125,7 @@ export class Arena {
     this.addBox(0, y, SECRET.minZ - 0.5, 14, WALL_H, 1, wallMat);
     // breakable cracked wall
     const crackTex = pixelTexture(32, (ctx, sz) => {
-      ctx.fillStyle = '#4a5a4a'; ctx.fillRect(0, 0, sz, sz);
+      ctx.fillStyle = B.wall[0]; ctx.fillRect(0, 0, sz, sz);
       ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(4, 2); ctx.lineTo(14, 12); ctx.lineTo(10, 20); ctx.lineTo(20, 30); ctx.moveTo(14, 12); ctx.lineTo(28, 8); ctx.stroke();
       ctx.fillStyle = '#7a4a21'; ctx.fillRect(18, 18, 6, 6);
@@ -131,7 +140,7 @@ export class Arena {
     s.add(hint);
 
     // pillars
-    const pillarMat = mat('#ffffff', { map: pixelTexture(64, tileTexture('#8a8a72', '#7a7a62', 64, 2, 20), 1) });
+    const pillarMat = mat('#ffffff', { map: pixelTexture(64, tileTexture(B.pillar[0], B.pillar[1], 64, 2, 20), 1) });
     for (const [px, pz] of [[-12, -12], [12, -12], [-12, 12], [12, 12], [-23, 0], [23, 0], [0, -21], [0, 23]]) {
       this.addBox(px, 2, pz, 2.4, 4, 2.4, pillarMat);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(3, 0.4, 3), mat('#5a5a4a'));
@@ -140,13 +149,13 @@ export class Arena {
     }
 
     // slime pools
-    const slimeMat = mat('#5aff2a', { emissive: new THREE.Color('#1a6a0a'), transparent: true, opacity: 0.85 });
+    const slimeMat = mat(B.pool.color, { emissive: new THREE.Color(B.pool.emissive), transparent: true, opacity: 0.85 });
     for (const [x, z, r] of [[-6, -6, 2.6], [18, 14, 3], [-20, -18, 3.2], [8, 22, 2.3], [24, -20, 2.7], [-24, 20, 2.9]]) {
       const pool = new THREE.Mesh(new THREE.CircleGeometry(r, 12), slimeMat);
       pool.rotation.x = -Math.PI / 2;
       pool.position.set(x, 0.02, z);
       s.add(pool);
-      this.slimePools.push({ x, z, r });
+      this.slimePools.push({ x, z, r, kind: B.pool.kind });
     }
 
     // spike traps
@@ -234,13 +243,18 @@ export class Arena {
   }
 
   inSlime(pos) {
-    return this.slimePools.some((p) => (pos.x - p.x) ** 2 + (pos.z - p.z) ** 2 < p.r * p.r);
+    return this.slimePools.some((p) => (p.kind === 'slime' || p.kind === 'poison') && (pos.x - p.x) ** 2 + (pos.z - p.z) ** 2 < p.r * p.r);
+  }
+
+  // lava / blood / poison pools hurt
+  poolAt(pos) {
+    return this.slimePools.find((p) => p.kind !== 'slime' && (pos.x - p.x) ** 2 + (pos.z - p.z) ** 2 < p.r * p.r) || null;
   }
 
   randomFreePos(minDistFromPlayer = 0) {
     for (let i = 0; i < 40; i++) {
       const p = new THREE.Vector3((Math.random() * 2 - 1) * (HALF - 3), 0, (Math.random() * 2 - 1) * (HALF - 3));
-      if (this.hitsWall(p) || this.inSlime(p)) continue;
+      if (this.hitsWall(p) || this.inSlime(p) || this.poolAt(p) || this.hazards?.inRiver(p)) continue;
       if (minDistFromPlayer && p.distanceTo(this.player.pos) < minDistFromPlayer) continue;
       return p;
     }
@@ -287,18 +301,28 @@ export class Arena {
   }
 
   // ---------- enemies ----------
-  spawnEnemy(type, pos, boss = false) {
+  spawnEnemy(type, pos, boss = false, elite = false) {
     const p = pos || this.spawnPoint();
-    const e = new Enemy(this, type, p, Math.max(1, this.run.wave), boss);
+    const e = new Enemy(this, type, p, Math.max(1, this.run.wave), boss, elite);
+    if (elite) this.particles.ring(p.clone().setY(0.4), { count: 30, color: ['#ffd23f', '#ffffff'], speed: 6, life: 0.5, size: 0.25 });
     this.enemies.push(e);
     this.particles.emit(p.clone().setY(0.5), { count: boss ? 80 : 14, color: ['#3a3a2a', '#5a5a3a', '#8ac83a'], speed: boss ? 8 : 3, up: 1, life: 0.8, size: boss ? 0.4 : 0.2 });
     if (boss) {
       this.boss = e;
       this.audio.play('bossRoar');
       this.audio.music('boss');
+      this.hud.banner(e.def.name, 'BOSS-KAMPF!');
       this.shake(1);
     }
     return e;
+  }
+
+  // weighted random enemy from this biome's pool
+  randomEnemyType(wave = this.run.wave) {
+    const types = Object.entries(this.biome.enemies).filter(([k]) => ENEMY_TYPES[k] && ENEMY_TYPES[k].minWave <= Math.max(1, wave));
+    let x = Math.random() * types.reduce((s, [, w]) => s + w, 0);
+    for (const [k, w] of types) { x -= w; if (x <= 0) return k; }
+    return types[0]?.[0] || 'ratte';
   }
 
   spawnPoint() {
@@ -318,17 +342,26 @@ export class Arena {
     const r = this.run;
     r.kills++;
     r.xp += e.def.xp;
-    r.score += e.def.score + this.run.wave * 2;
+    r.score += (e.def.score + this.run.wave * 2) * r.mult * (e.elite ? 3 : 1);
     this.creature.kills++;
     const luck = this.player.mods.luck;
+    if (e.elite) {
+      r.eliteKills++;
+      this.dropCrystal(e.pos.clone());
+      for (let i = 0; i < 3; i++) this.dropCurrency(e.pos.clone(), 2);
+    }
     if (e.isBoss) {
       r.bossKills++;
       r.score += 300 * this.run.wave / 5;
+      if (e.type === this.biome.boss) r.mainBossKilled = true;
       this.boss = null;
       this.hud.bossBar(null);
-      this.hud.banner(`${e.def.name} BESIEGT!`, 'Das Abfluss-Portal ist offen: Betreten beendet die Runde mit +50 % Klopapier');
-      this.audio.play('levelup');
-      this.audio.music('arena');
+      this.closeBossPortal();
+      this.hud.banner(`${e.def.name} BESIEGT!`, 'Das Abfluss-Portal ist offen: Betreten beendet die Runde mit +50 % Kackcoins');
+      this.audio.play('bossDefeated');
+      this.audio.music(this.biome.music);
+      const nCrystals = e.type === this.biome.boss ? 3 : 1;
+      for (let i = 0; i < nCrystals; i++) this.dropCrystal(e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 0, (Math.random() - 0.5) * 4)));
       for (let i = 0; i < 4; i++) this.spawnPickup(rollLoot(Math.random, luck + 0.5, i === 0 ? 'epic' : 'rare'), e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 0, (Math.random() - 0.5) * 4)));
       for (let i = 0; i < 8; i++) this.dropCurrency(e.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 5, 0, (Math.random() - 0.5) * 5)), 3);
       this.openPortal();
@@ -336,6 +369,7 @@ export class Arena {
     }
     if (Math.random() < 0.3 + luck * 0.1) this.spawnPickup(rollLoot(Math.random, luck + this.run.wave * 0.02), e.pos.clone());
     if (Math.random() < 0.55) this.dropCurrency(e.pos.clone(), 1 + (Math.random() < 0.3 ? 1 : 0));
+    if (Math.random() < 0.004 + luck * 0.002) this.dropCrystal(e.pos.clone());
   }
 
   // ---------- loot ----------
@@ -352,17 +386,29 @@ export class Arena {
     this.pickups.push({ kind: 'item', id: itemId, item: it, group: g, sprite, ring, pos: p, y: fromSky ? 14 : 0.5, vy: fromSky ? 0 : 6, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, age: 0 });
   }
 
-  dropCurrency(pos, amount) {
-    const sprite = emojiSprite('🧻', 0.6);
+  dropCurrency(pos, amount, fromSky = false) {
+    const sprite = emojiSprite('🪙', 0.6);
     this.scene.add(sprite);
-    this.pickups.push({ kind: 'currency', amount, group: sprite, sprite, pos: pos.clone(), y: 0.5, vy: 5, vx: (Math.random() - 0.5) * 4, vz: (Math.random() - 0.5) * 4, age: 0 });
+    this.pickups.push({ kind: 'currency', amount, group: sprite, sprite, pos: pos.clone(), y: fromSky ? 12 : 0.5, vy: fromSky ? 0 : 5, vx: (Math.random() - 0.5) * 4, vz: (Math.random() - 0.5) * 4, age: 0 });
+  }
+
+  dropCrystal(pos, still = false) {
+    const sprite = emojiSprite('💠', 0.8);
+    this.scene.add(sprite);
+    this.pickups.push({ kind: 'crystal', amount: 1, group: sprite, sprite, pos: pos.clone(), y: still ? 0.6 : 0.5, vy: still ? 0 : 7, vx: still ? 0 : (Math.random() - 0.5) * 3, vz: still ? 0 : (Math.random() - 0.5) * 3, age: 0 });
   }
 
   collect(pk) {
     const r = this.run;
     if (pk.kind === 'currency') {
-      r.currency += pk.amount;
+      r.currency += pk.amount * r.mult;
       this.audio.play('coin', { gap: 0.03 });
+    } else if (pk.kind === 'crystal') {
+      r.crystals += pk.amount;
+      r.score += 100;
+      this.audio.play('crystal');
+      this.floatText(pk.pos.clone().setY(1.5), '+1 💠', 'crit', '#7ae8ff');
+      this.particles.emit(pk.pos.clone().setY(0.8), { count: 24, color: ['#7ae8ff', '#ffffff'], speed: 4, up: 1, life: 0.7, size: 0.15 });
     } else {
       r.items[pk.id] = (r.items[pk.id] || 0) + 1;
       r.itemCount++;
@@ -401,7 +447,7 @@ export class Arena {
         pk.ring.position.y = 0.05;
         pk.ring.rotation.z += dt * 2;
       }
-      const lifetime = pk.kind === 'item' ? 50 : 30;
+      const lifetime = pk.kind === 'currency' ? 30 : 50;
       if (pk.age > lifetime - 5) pk.group.visible = Math.floor(pk.age * 8) % 2 === 0;
       const collected = !p.dead && pk.age > 0.35 && d < 0.9 + p.radius && Math.abs(p.y - (pk.y - 0.5)) < 2;
       if (collected) this.collect(pk);
@@ -426,6 +472,7 @@ export class Arena {
 
   // ---------- secret room / breakables ----------
   hitBreakables(point, range, dmg) {
+    this.hazards.hit(point, range, dmg);
     const w = this.crackWall;
     if (w && w.hp > 0) {
       const cx = Math.max(w.minX, Math.min(point.x, w.maxX));
@@ -469,7 +516,8 @@ export class Arena {
       for (let i = 0; i < 4; i++) this.spawnPickup(rollLoot(Math.random, luck + 0.6, i === 0 ? 'epic' : 'rare'), c.group.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 0, 1.5)));
       for (let i = 0; i < 10; i++) this.dropCurrency(c.group.position.clone().add(new THREE.Vector3(0, 0, 1.5)), 4);
       this.particles.emit(c.group.position.clone().setY(1), { count: 80, color: ['#ffd23f', '#ffffff'], speed: 6, up: 1.5, life: 1.4, size: 0.2 });
-      this.hud.banner('SCHATZ!', 'Seltene Zutaten und ein Haufen Klopapier');
+      this.dropCrystal(c.group.position.clone().add(new THREE.Vector3(0, 0, 1.5)));
+      this.hud.banner('SCHATZ!', 'Seltene Zutaten, ein Haufen Kackcoins und ein Mutationskristall');
     }
   }
 
@@ -517,23 +565,58 @@ export class Arena {
     const w = r.wave;
     const isBoss = w % 5 === 0;
     this.queue = [];
-    const types = Object.entries(ENEMY_TYPES).filter(([, d]) => d.minWave <= w);
     const total = Math.min(46, isBoss ? 4 + w : 5 + Math.round(w * 2.2));
-    for (let i = 0; i < total; i++) {
-      const sum = types.reduce((s, [, d]) => s + d.weight, 0);
-      let x = Math.random() * sum;
-      for (const [k, d] of types) { x -= d.weight; if (x <= 0) { this.queue.push(k); break; } }
-    }
+    for (let i = 0; i < total; i++) this.queue.push(this.randomEnemyType(w));
     if (isBoss) {
-      const bossType = BOSS_ORDER[(w / 5 - 1) % BOSS_ORDER.length];
-      this.spawnEnemy(bossType, new THREE.Vector3(0, 0, -18), true);
-      this.hud.banner(`WELLE ${w}`, `BOSS: ${BOSS_TYPES[bossType].name}`);
+      const bossType = bossForWave(this.biomeId, w);
+      this.openBossPortal(bossType);
+      this.hud.banner(`WELLE ${w}`, `BOSS-PORTAL ÖFFNET SICH: ${BOSS_TYPES[bossType].name}`);
+      this.spawnTimer = 3;
     } else {
       this.hud.banner(`WELLE ${w}`, `${total} Gegner im Anmarsch`);
       this.audio.play('wave');
     }
     this.waveState = 'fight';
-    this.spawnTimer = 0.5;
+    if (!isBoss) this.spawnTimer = 0.5;
+  }
+
+  // ---------- boss portal ----------
+  openBossPortal(bossType) {
+    const g = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(3, 0.35, 6, 24), mat('#ff2a2a', { emissive: new THREE.Color('#8a0000') }));
+    ring.position.y = 3.4;
+    g.add(ring);
+    const swirl = new THREE.Mesh(new THREE.CircleGeometry(2.8, 20), basicMat('#2a0010', { transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+    swirl.position.y = 3.4;
+    g.add(swirl);
+    g.position.set(0, 0, -20);
+    this.scene.add(g);
+    this.bossPortal = { group: g, ring, swirl, t: 0 };
+    this.audio.play('bossRoar');
+    this.shake(0.6);
+    this.later(2.2, () => {
+      if (this.over) return;
+      this.particles.emit(new THREE.Vector3(0, 3, -20), { count: 120, color: ['#ff2a2a', '#000000', '#ffffff'], speed: 10, up: 0.5, life: 1, size: 0.35 });
+      this.spawnEnemy(bossType, new THREE.Vector3(0, 0, -18), true);
+    });
+  }
+
+  closeBossPortal() {
+    const bp = this.bossPortal;
+    if (!bp) return;
+    bp.group.removeFromParent();
+    disposeObject(bp.group);
+    this.bossPortal = null;
+  }
+
+  updateBossPortal(dt) {
+    const bp = this.bossPortal;
+    if (!bp) return;
+    bp.t += dt;
+    bp.ring.rotation.z += dt * 3;
+    bp.swirl.rotation.z -= dt * 5;
+    bp.group.scale.setScalar(Math.min(1, bp.t * 1.5));
+    if (Math.random() < 0.7) this.particles.emit(new THREE.Vector3((Math.random() - 0.5) * 5, 3.4 + (Math.random() - 0.5) * 5, -20), { count: 1, color: ['#ff2a2a', '#5a0000'], speed: 1, gravity: 0, life: 0.6, size: 0.25 });
   }
 
   updateWaves(dt) {
@@ -545,10 +628,11 @@ export class Arena {
     }
     this.spawnTimer -= dt;
     if (this.queue.length && this.spawnTimer <= 0 && this.aliveCount < MAX_ALIVE) {
-      this.spawnEnemy(this.queue.shift());
+      const eliteChance = (this.run.wave >= 3 ? 0.03 + this.run.wave * 0.004 : 0) * (this.save.boosters.elite > 0 ? 3 : 1) + (this.save.boosters.elite > 0 ? 0.04 : 0);
+      this.spawnEnemy(this.queue.shift(), null, false, Math.random() < eliteChance);
       this.spawnTimer = Math.max(0.22, 1.0 - this.run.wave * 0.04);
     }
-    if (!this.queue.length && this.aliveCount === 0) {
+    if (!this.queue.length && this.aliveCount === 0 && !this.bossPortal) {
       this.waveState = 'break';
       this.waveTimer = 5;
       this.run.score += this.run.wave * 100;
@@ -581,7 +665,7 @@ export class Arena {
     pt.time -= dt;
     pt.group.rotation.y += dt * 2;
     if (Math.random() < 0.6) this.particles.emit(new THREE.Vector3(Math.cos(this.time * 5) * 1.5, 0.3, Math.sin(this.time * 5) * 1.5), { count: 2, color: ['#5aff3a', '#7a4a21'], speed: 0.5, gravity: -3, life: 0.8, size: 0.15 });
-    this.hud.hint(`Abfluss-Portal (Mitte): noch ${Math.ceil(pt.time)} s · +50 % Klopapier`);
+    this.hud.hint(`Abfluss-Portal (Mitte): noch ${Math.ceil(pt.time)} s · +50 % Kackcoins`);
     if (this.player.pos.distanceTo(pt.group.position) < 1.8 && this.player.y < 1) {
       this.audio.play('flush');
       this.endRun('portal');
@@ -648,6 +732,11 @@ export class Arena {
     this.updateChest();
     this.updateWaves(dt);
     this.updatePortal(dt);
+    this.updateBossPortal(dt);
+    this.hazards.update(dt);
+    this.events.update(dt);
+    const pool = !this.player.dead && this.player.y < 0.2 ? this.poolAt(this.player.pos) : null;
+    if (pool) this.hazards.hurtTick(this.player, (pool.kind === 'poison' ? 6 : 12) * dt);
 
     for (let i = this.timers.length - 1; i >= 0; i--) {
       const t = this.timers[i];
@@ -705,6 +794,11 @@ export class Arena {
       xp: r.xp + r.wave * 12,
       score: r.score,
       secretFound: r.secretFound,
+      crystals: r.crystals,
+      eliteKills: r.eliteKills,
+      events: r.events,
+      biome: this.biomeId,
+      mainBossKilled: r.mainBossKilled,
       time: Math.round(r.startTime),
       creatureUid: this.creature.uid,
     };

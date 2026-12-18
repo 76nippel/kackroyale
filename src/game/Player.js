@@ -1,10 +1,19 @@
 // The player's Kackwurst in the arena: movement, fart-jumps, attacks, specials.
 import * as THREE from 'three';
 import { buildCreatureModel } from '../creatures/CreatureModel.js';
-import { computeStats, traitMod } from '../creatures/Creature.js';
+import { computeStats, traitMod, modelOpts } from '../creatures/Creature.js';
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { arenaModifiers } from '../systems/ProgressionSystem.js';
 import { SPECIALS } from './CombatSystem.js';
+
+// Which specials a creature fires: combo species both of theirs, else its own; the two new mutations add theirs.
+export function specialKeysFor(creature) {
+  const sp = getSpecies(creature.speciesId);
+  const keys = sp.dual ? [...sp.dual] : [sp.specialKey || sp.element];
+  for (const m of ['salmonellen', 'haemorrhoiden']) if (creature.mutations.includes(m) && !keys.includes(m)) keys.push(m);
+  const valid = [...new Set(keys)].filter((k) => SPECIALS[k]).slice(0, 2);
+  return valid.length ? valid : ['erde'];
+}
 import { disposeObject } from '../render/ps1.js';
 
 const GRAVITY = 26;
@@ -17,7 +26,11 @@ export class Player {
     const up = arenaModifiers(save);
     const species = getSpecies(creature.speciesId);
     this.element = species.element;
-    this.special = SPECIALS[this.element] || SPECIALS.erde;
+    this.specialKeys = specialKeysFor(creature);
+    const specs = this.specialKeys.map((k) => SPECIALS[k]);
+    this.special = { name: specs.map((x) => x.name).join(' + '), cd: Math.max(...specs.map((x) => x.cd)) + (specs.length > 1 ? 2 : 0) };
+    this.inflamed = 0;
+    this.orbiters = [];
     this.mods = {
       armor: traitMod(creature, 'armor'),
       crit: traitMod(creature, 'crit', 0),
@@ -28,7 +41,8 @@ export class Player {
     };
     this.maxHp = Math.round(stats.hp * up.hp);
     this.hp = this.maxHp;
-    this.atk = stats.atk * up.atk;
+    this.baseAtk = stats.atk * up.atk;
+    this.atk = this.baseAtk;
     this.speed = stats.spd;
     this.size = stats.size;
     this.radius = 0.55 * stats.size;
@@ -54,13 +68,49 @@ export class Player {
     this.stepTimer = 0;
     this.dead = false;
     this.radTimer = 0;
-    this.model = buildCreatureModel(creature.speciesId, { mutations: creature.mutations });
+    this.model = buildCreatureModel(creature.speciesId, modelOpts(creature));
     this.model.scale.setScalar(0.85 * this.size);
     arena.scene.add(this.model);
     // drop shadow blob
     this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.8 * this.size, 10), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     this.shadow.rotation.x = -Math.PI / 2;
     arena.scene.add(this.shadow);
+  }
+
+  // Doppelte Schwellung: swellings circle the player and hit enemies
+  addOrbiters(n, color, dmg, time) {
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.4, 7, 5), new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color('#4a0010') }));
+      this.arena.scene.add(m);
+      this.orbiters.push({ mesh: m, angle: (i / n) * Math.PI * 2, dmg, time, hitCd: 0 });
+    }
+  }
+
+  updateOrbiters(dt) {
+    const a = this.arena;
+    for (let i = this.orbiters.length - 1; i >= 0; i--) {
+      const o = this.orbiters[i];
+      o.time -= dt;
+      o.angle += dt * 4;
+      o.hitCd -= dt;
+      const r = 2 + this.size * 0.5;
+      o.mesh.position.set(this.pos.x + Math.cos(o.angle) * r, this.y + 0.8, this.pos.z + Math.sin(o.angle) * r);
+      o.mesh.scale.setScalar(1 + Math.sin(a.time * 10 + i) * 0.2);
+      if (o.hitCd <= 0) {
+        for (const e of a.enemies) {
+          if (!e.dead && e.pos.distanceTo(o.mesh.position) < e.radius + 0.6) {
+            a.combat.damageEnemy(e, o.dmg, { knock: e.pos.clone().sub(this.pos).setY(0).normalize().multiplyScalar(8), silent: true });
+            o.hitCd = 0.35;
+          }
+        }
+      }
+      if (o.time <= 0 || this.dead) {
+        o.mesh.removeFromParent();
+        o.mesh.geometry.dispose();
+        o.mesh.material.dispose();
+        this.orbiters.splice(i, 1);
+      }
+    }
   }
 
   heal(n) {
@@ -98,6 +148,12 @@ export class Player {
     this.specialCd = Math.max(0, this.specialCd - dt);
     this.comboTimer -= dt;
     if (this.comboTimer <= 0) this.combo = 0;
+    // Entzündungsmodus: from the special, or permanently below 50 % HP with the Hämorrhoiden mutation
+    this.inflamed = Math.max(0, this.inflamed - dt);
+    const inflamed = this.inflamed > 0 || (this.creature.mutations.includes('haemorrhoiden') && this.hp < this.maxHp * 0.5);
+    this.atk = this.baseAtk * (inflamed ? 1.35 : 1);
+    if (inflamed && Math.random() < dt * 8) a.particles.emit(this.pos.clone().setY(this.y + 0.5), { count: 1, color: '#ff2a4a', speed: 1, gravity: -2, life: 0.5, size: 0.15 });
+    this.updateOrbiters(dt);
 
     // movement relative to camera
     const { f, r } = cam.basis();
@@ -129,6 +185,7 @@ export class Player {
         if (this.slimeTick > 0.5) { this.slimeTick = 0; this.takeDamage(3, null, null, true); }
       }
     }
+    speed *= this.hazardSlow ?? 1;
     const accel = this.grounded ? 14 : 6;
     this.vel.x += (wish.x * speed - this.vel.x) * Math.min(1, accel * dt);
     this.vel.z += (wish.z * speed - this.vel.z) * Math.min(1, accel * dt);
@@ -161,7 +218,7 @@ export class Player {
       }
     }
     if (!this.grounded) {
-      this.vy -= GRAVITY * dt;
+      this.vy -= GRAVITY * (a.gravity || 1) * dt;
       this.y += this.vy * dt;
       this.peakFall = Math.min(this.peakFall, this.vy);
       if (this.y <= 0) {
@@ -236,6 +293,8 @@ export class Player {
   dispose() {
     this.model.removeFromParent();
     disposeObject(this.model);
+    for (const o of this.orbiters) { o.mesh.removeFromParent(); o.mesh.geometry.dispose(); o.mesh.material.dispose(); }
+    this.orbiters = [];
     this.shadow.removeFromParent();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();

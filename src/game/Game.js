@@ -2,8 +2,11 @@
 import * as THREE from 'three';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { AudioSystem } from '../systems/Audio.js';
-import { checkAchievements, recordHighscore } from '../systems/ProgressionSystem.js';
+import { checkAchievements, recordHighscore, addPlayerXp, grantReward } from '../systems/ProgressionSystem.js';
+import { recordBiomeRun, bossReward, getBiome, BIOMES } from '../arena/ArenaBiomeDatabase.js';
+import { refreshQuests } from '../progression/DailyQuestSystem.js';
 import { Inventory } from '../inventory/Inventory.js';
+import { ITEMS } from '../inventory/FoodDatabase.js';
 import { Lobby } from '../lobby/Lobby.js';
 import { computeProduction } from '../lobby/FeedingSystem.js';
 import { createCreature, addXp, displayName } from '../creatures/Creature.js';
@@ -62,9 +65,10 @@ export class Game {
     const unlocked = checkAchievements(this.save);
     this.saveSystem.save(this.save);
     if (!silent) for (const a of unlocked) {
-      this.ui.toast(`🏆 Erfolg freigeschaltet: <b>${esc(a.name)}</b><br><small>${esc(a.desc)}</small>`, 'ach');
+      this.ui.toast(`🏆 Erfolg freigeschaltet: <b>${esc(a.name)}</b><br><small>${esc(a.desc)}</small>${a.rewardText ? `<br><small>🎁 ${esc(a.rewardText)}</small>` : ''}`, 'ach');
       this.audio.play('levelup');
     }
+    if (unlocked.length) this.saveSystem.save(this.save); // rewards were granted after the first save
     return unlocked;
   }
 
@@ -121,6 +125,7 @@ export class Game {
       this.ui.toast('Mama hat dir 3× Normales Essen gebracht. Iss was, Junge!');
       this.persist();
     }
+    if (refreshQuests(this.save)) this.persist(true);
     this.ui.lobby.open(tab || this.ui.lobby.tab);
     this.audio.music('lobby');
     if (!this.save.tutorialSeen) {
@@ -165,17 +170,19 @@ export class Game {
   }
 
   // Core loop step 4: fight in the arena
-  startArena(uid) {
+  startArena(uid, biomeId = this.save.arena.selected) {
     const c = this.save.creatures.find((x) => x.uid === uid);
     if (!c) return;
+    if (!BIOMES[biomeId] || !this.save.arena.unlocked.includes(biomeId)) biomeId = 'kloake';
     this.save.activeCreature = uid;
+    this.save.arena.selected = biomeId;
     this.clearProduced();
     this.ui.showScreen('none');
     this.ui.closeModal();
     this.mode = 'arena';
     this.input.reset();
     this.input.enabled = true;
-    this.arena = new Arena(this, c);
+    this.arena = new Arena(this, c, biomeId);
     this.arena.resize(this.width, this.height);
     this.input.requestLock();
   }
@@ -183,8 +190,33 @@ export class Game {
   // Core loop step 5-7: bring loot back to the lobby
   finishArena(res) {
     const save = this.save;
-    for (const [id, n] of Object.entries(res.items)) this.inventory.add(id, n);
-    save.currency += res.currency;
+    const biome = getBiome(res.biome);
+    // boosters bought in the shop last a number of runs
+    const b = save.boosters;
+    const coinMult = (b.coins > 0 ? 2 : 1) * biome.reward;
+    const xpMult = b.xp > 0 ? 2 : 1;
+    const boostersUsed = Object.entries(b).filter(([, n]) => n > 0).map(([k]) => k);
+    for (const k of boostersUsed) b[k]--;
+    res.currency = Math.round(res.currency * coinMult);
+    res.xp = Math.round(res.xp * xpMult);
+    // full stacks turn into coins instead of vanishing
+    let overflow = 0;
+    for (const [id, n] of Object.entries(res.items)) {
+      const added = this.inventory.add(id, n);
+      if (added < n) overflow += (n - added) * Math.max(1, ITEMS[id]?.value || 1);
+    }
+    res.overflowCoins = overflow;
+    save.currency += res.currency + overflow;
+    save.crystals += res.crystals;
+    save.stats.coinsEarned += res.currency + overflow;
+    save.stats.crystalsEarned += res.crystals;
+    save.stats.eliteKills += res.eliteKills;
+    save.stats.eventsSeen += res.events;
+    const firstBossKill = res.mainBossKilled && !save.arena.completed[res.biome];
+    const biomeInfo = recordBiomeRun(save, res.biome, { wave: res.wave, score: res.score, mainBossKilled: res.mainBossKilled, bossKills: res.bossKills });
+    res.bossRewardText = res.bossKills ? grantReward(save, bossReward(res.biome, firstBossKill)) : '';
+    const playerUps = addPlayerXp(save, Math.round(res.score / 20 + res.wave * 10));
+    res.boostersUsed = boostersUsed;
     const c = save.creatures.find((x) => x.uid === res.creatureUid);
     let levelUps = 0;
     if (c) {
@@ -211,7 +243,8 @@ export class Game {
     this.lobby.setActiveCreature(c);
     this.audio.music('lobby');
     if (levelUps) this.audio.play('levelup');
-    this.ui.showResults(res, { rank, levelUps, level: c?.level, name: c ? displayName(c) : '', achievements }, () => this.goLobby('kollektion'));
+    if (biomeInfo.completedNow) this.audio.play('bossDefeated');
+    this.ui.showResults(res, { rank, levelUps, level: c?.level, name: c ? displayName(c) : '', achievements, biome, biomeInfo, playerUps, playerLevel: save.player.level }, () => this.goLobby('kollektion'));
   }
 
   // ---------- loop ----------

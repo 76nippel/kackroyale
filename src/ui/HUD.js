@@ -10,11 +10,14 @@ export class HUD {
     this.el = document.createElement('div');
     this.el.className = 'hud hidden';
     this.el.innerHTML = `
+      <div class="hud-biome"></div>
+      <div class="hud-event hidden"><b></b><span></span></div>
       <div class="hud-top">
         <div class="hud-stat"><span>WELLE</span><b data-h="wave">0</b></div>
         <div class="hud-stat"><span>PUNKTE</span><b data-h="score">0</b></div>
         <div class="hud-stat"><span>KILLS</span><b data-h="kills">0</b></div>
-        <div class="hud-stat"><span>🧻</span><b data-h="cur">0</b></div>
+        <div class="hud-stat"><span>🪙</span><b data-h="cur">0</b></div>
+        <div class="hud-stat"><span>💠</span><b data-h="crys">0</b></div>
         <div class="hud-stat"><span>BEUTE</span><b data-h="items">0</b></div>
         <div class="hud-stat"><span>ZEIT</span><b data-h="time">0:00</b></div>
       </div>
@@ -73,7 +76,12 @@ export class HUD {
     const sp = getSpecies(p.creature.speciesId);
     this.q('.hud-name').innerHTML = `${esc(displayName(p.creature))} <small>Lv ${p.creature.level} · ${esc(sp.name)}</small>`;
     this.q('.sp-name').textContent = p.special.name;
-    this.q('.sp-icon').textContent = { erde: '💨', gift: '☠️', feuer: '🔥', eis: '❄️', strom: '⚡', schleim: '🟢', radio: '☢️', daemon: '😈', gold: '🪙', kosmos: '☄️' }[p.element] || '💨';
+    const icons = { erde: '💨', gift: '☠️', feuer: '🔥', eis: '❄️', strom: '⚡', schleim: '🟢', radio: '☢️', daemon: '😈', gold: '🪙', kosmos: '☄️', salmonellen: '🦠', haemorrhoiden: '🔴' };
+    this.q('.sp-icon').textContent = p.specialKeys.map((k) => icons[k] || '💨').join('');
+    this.q('.sp-icon').classList.toggle('dual', p.specialKeys.length > 1);
+    this.q('.hud-biome').innerHTML = `${arena.biome.icon} ${esc(arena.biome.name)}`;
+    this.q('.hud-biome').style.color = arena.biome.accent;
+    this.event(null);
   }
 
   hide() {
@@ -90,6 +98,7 @@ export class HUD {
     this.refs.kills.textContent = r.kills;
     this.refs.cur.textContent = r.currency;
     this.refs.items.textContent = r.itemCount;
+    this.refs.crys.textContent = r.crystals;
     const t = Math.floor(r.startTime);
     this.refs.time.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
     this.q('.bar.hp i').style.width = `${(p.hp / p.maxHp) * 100}%`;
@@ -116,6 +125,15 @@ export class HUD {
     const h = this.q('.hud-hint');
     h.classList.toggle('hidden', !text);
     if (text && h.textContent !== text) h.textContent = text;
+  }
+
+  // active arena event: name + remaining seconds
+  event(name, left = 0) {
+    const e = this.q('.hud-event');
+    e.classList.toggle('hidden', !name);
+    if (!name) return;
+    e.querySelector('b').textContent = name;
+    e.querySelector('span').textContent = `${Math.ceil(left)} s`;
   }
 
   lockHint(show) {

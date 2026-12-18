@@ -1,12 +1,12 @@
 // Evolution, lab feeding, mutagens and fusion (pure logic on save data).
 import { getSpecies } from './CreatureDatabase.js';
-import { MUTATIONS, findCombo, addMutation, MAX_MUTATIONS } from './MutationSystem.js';
-import { getItem, RARITIES, ELEMENTS } from '../inventory/FoodDatabase.js';
+import { MUTATIONS, findCombo, addMutation } from './MutationSystem.js';
+import { getItem, ELEMENTS } from '../inventory/FoodDatabase.js';
+import { TIER_ORDER, getTier } from '../fusion/FusionDatabase.js';
 import { Inventory } from '../inventory/Inventory.js';
-import { addXp, computeStats, TRAITS } from './Creature.js';
+import { addXp, computeStats } from './Creature.js';
 import { registerCreature } from './Kackdex.js';
 
-export const FUSION_COST = 30;
 export const SPECIAL_FORM_LEVEL = 10;
 
 // All evolution paths for a creature, with requirement checks.
@@ -32,6 +32,14 @@ export function getEvolutionOptions(creature, save) {
     if (ev.fed) {
       const have = creature.fed[ev.fed.el] || 0;
       checks.push({ label: `${ev.fed.count}× ${ELEMENTS[ev.fed.el].name}-Nahrung gefüttert`, ok: have >= ev.fed.count, have: `${have}/${ev.fed.count}` });
+    }
+    if (ev.fusions) {
+      const have = creature.fusionCount || 0;
+      checks.push({ label: `Fusionshistorie: ${ev.fusions}× fusioniert`, ok: have >= ev.fusions, have: `${have}/${ev.fusions}` });
+    }
+    if (ev.minTier) {
+      const have = creature.fusionTier;
+      checks.push({ label: `Seltenheit: mind. ${getTier(ev.minTier).name}`, ok: !!have && TIER_ORDER[have] >= TIER_ORDER[ev.minTier], have: have ? getTier(have).name : 'keine Fusion' });
     }
     if (ev.kind === 'special') {
       checks.push({ label: `Mutationskombination ${MUTATIONS[ev.combo.a].name} + ${MUTATIONS[ev.combo.b].name}`, ok: true });
@@ -88,39 +96,4 @@ export function applyMutagen(creature, save, itemId) {
 export function removeMutation(creature, key) {
   const i = creature.mutations.indexOf(key);
   if (i >= 0) creature.mutations.splice(i, 1);
-}
-
-// Result preview of fusing b into a (b is consumed).
-export function previewFusion(a, b) {
-  const sa = getSpecies(a.speciesId);
-  const sb = getSpecies(b.speciesId);
-  const rank = (s) => RARITIES[s.rarity].order * 10 + s.stage;
-  const same = a.speciesId === b.speciesId;
-  const speciesId = same || rank(sa) >= rank(sb) ? a.speciesId : b.speciesId;
-  const mutations = [...new Set([...a.mutations, ...b.mutations])].slice(0, MAX_MUTATIONS);
-  const traits = [...new Set([...a.traits, ...b.traits])].filter((t) => TRAITS[t]).slice(0, 3);
-  const bonus = {};
-  for (const k of ['hp', 'atk', 'spd', 'size']) bonus[k] = +(Math.max(a.bonus[k], b.bonus[k]) * 1.1 + Math.min(a.bonus[k], b.bonus[k]) * 0.25).toFixed(2);
-  bonus.size = Math.min(1.4, bonus.size);
-  const fed = { ...a.fed };
-  for (const [el, n] of Object.entries(b.fed)) fed[el] = (fed[el] || 0) + n;
-  const level = Math.min(50, Math.max(a.level, b.level) + (same ? 3 : 1));
-  const result = { ...a, speciesId, mutations, traits, bonus, fed, level, xp: 0, kills: a.kills + b.kills };
-  return { result, combo: findCombo(mutations), stats: computeStats(result) };
-}
-
-export function fuse(save, uidA, uidB) {
-  if (uidA === uidB) return { ok: false, reason: 'Eine Kreatur kann nicht mit sich selbst fusionieren.' };
-  const a = save.creatures.find((c) => c.uid === uidA);
-  const b = save.creatures.find((c) => c.uid === uidB);
-  if (!a || !b) return { ok: false, reason: 'Kreatur nicht gefunden.' };
-  if (save.currency < FUSION_COST) return { ok: false, reason: `Benötigt ${FUSION_COST} Klopapier.` };
-  const { result } = previewFusion(a, b);
-  save.currency -= FUSION_COST;
-  Object.assign(a, result);
-  save.creatures = save.creatures.filter((c) => c.uid !== uidB);
-  if (save.activeCreature === uidB) save.activeCreature = uidA;
-  const isNew = registerCreature(save, a);
-  save.stats.fusions++;
-  return { ok: true, creature: a, isNew };
 }
