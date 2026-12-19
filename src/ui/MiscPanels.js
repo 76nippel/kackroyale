@@ -191,7 +191,7 @@ export class OptionsUI {
       <label class="check"><input type="checkbox" data-o="invertY" ${st.invertY ? 'checked' : ''}> Maus Y invertieren</label>
       <table class="cmp small"><tr><td>WASD</td><td>Bewegen</td></tr><tr><td>Maus</td><td>Umsehen (Klick fängt die Maus, sonst rechte Maustaste halten)</td></tr>
         <tr><td>Linksklick</td><td>Angriff, jeder 3. Treffer ist ein Slam</td></tr><tr><td>Leertaste</td><td>Furz-Jump, in der Luft Doppel-Furz</td></tr>
-        <tr><td>Shift</td><td>Sprint</td></tr><tr><td>E / Q</td><td>Spezialfähigkeit / aktive Fähigkeit</td></tr><tr><td>1 / 2 / 3</td><td>Teammitglied wechseln</td></tr>
+        <tr><td>Shift</td><td>Sprint</td></tr><tr><td>C</td><td>Ausweichrolle (kurz unverwundbar)</td></tr><tr><td>E / Q</td><td>Spezialfähigkeit / aktive Fähigkeit</td></tr><tr><td>1 / 2 / 3</td><td>Teammitglied wechseln</td></tr>
         <tr><td>Mausrad</td><td>Zoom</td></tr><tr><td>Esc / P</td><td>Pause</td></tr></table>
       <h3>Tutorial</h3>
       <p class="small">${t.active ? `Läuft: ${tDone}/${TUTORIAL_STEPS.length} Schritte erledigt.` : t.skipped ? 'Übersprungen.' : tDone >= TUTORIAL_STEPS.length ? 'Abgeschlossen ✔' : 'Nicht aktiv.'}</p>

@@ -28,6 +28,9 @@ export const SPECIAL_ICONS = { erde: '💨', gift: '☠️', feuer: '🔥', eis:
 const sphereGeo = new THREE.IcosahedronGeometry(1, 0);
 const v1 = new THREE.Vector3();
 
+// combo bonus on score: +2 % per chained hit, at most +100 %
+export const comboMult = (n) => 1 + Math.min(50, n) * 0.02;
+
 export class CombatSystem {
   constructor(arena) {
     this.arena = arena;
@@ -45,8 +48,23 @@ export class CombatSystem {
     const els = opts.element && opts.element === a.player?.element ? a.player.elements : opts.element ? [opts.element] : null;
     const em = els ? attackMult(els, e.element) : 1;
     dmg *= em;
+    // shield enemies block plain hits from the front; a combo slam staggers them
+    if (e.def.ai === 'shield' && opts.melee && !e.status.stun) {
+      const fx = Math.sin(e.model.rotation.y), fz = Math.cos(e.model.rotation.y);
+      const front = (a.player.pos.x - e.pos.x) * fx + (a.player.pos.z - e.pos.z) * fz > 0;
+      if (opts.heavy) e.status.stun = 1.2;
+      else if (front) {
+        dmg *= 0.15;
+        a.floatText(e.pos.clone().setY(e.y + 1.8), 'BLOCK', 'resist');
+      }
+    }
     dmg = Math.max(1, Math.round(dmg));
     e.hp -= dmg;
+    // combo: every hit within 2.5 s of the last one counts up
+    const ch = a.chain;
+    ch.n = ch.t > 0 ? ch.n + 1 : 1;
+    ch.t = 2.5;
+    a.run.bestCombo = Math.max(a.run.bestCombo || 0, ch.n);
     a.run.damage = (a.run.damage || 0) + Math.min(dmg, Math.max(0, e.hp + dmg));
     e.hitFlash();
     if (opts.knock && !e.isBoss) e.knock.addScaledVector(opts.knock, 1);
@@ -84,6 +102,8 @@ export class CombatSystem {
       if (!byPlayer) { a.removeEnemy(e, false); return; }
     }
     a.audio.play('enemyDie');
+    a.hitStop = Math.max(a.hitStop, e.isBoss ? 0.3 : 0.06); // short freeze sells the hit
+    if (e.isBoss) a.cam.shakeAmt = Math.max(a.cam.shakeAmt, 1.2);
     a.particles.emit(pos.clone().setY(0.6), { count: e.isBoss ? 200 : 24, color: ['#e0e0d0', '#9ac8ff', '#ff9ac8', '#ffffff'], speed: e.isBoss ? 12 : 6, up: 1, life: 1, size: e.isBoss ? 0.35 : 0.18 });
     a.removeEnemy(e, byPlayer);
   }
@@ -158,10 +178,11 @@ export class CombatSystem {
       if (len > e.radius + 0.5 && d.dot(facing) < (combo ? -0.2 : 0.45)) continue;
       const crit = Math.random() < this.critChance(p);
       const dmg = p.atk * mult * (0.9 + Math.random() * 0.2) * (crit ? 2 : 1);
-      const dealt = this.damageEnemy(e, dmg, { crit, knock: d.clone().multiplyScalar(combo ? 14 : 7), element: p.element, silent: hits > 0 });
+      const dealt = this.damageEnemy(e, dmg, { crit, knock: d.clone().multiplyScalar(combo ? 14 : 7), element: p.element, silent: hits > 0, melee: true, heavy: combo });
       this.onHit(e, dealt);
       hits++;
     }
+    if (hits) a.hitStop = Math.max(a.hitStop, combo ? 0.08 : 0.035);
     a.hitBreakables(origin.clone().addScaledVector(facing, range * 0.7), range, p.atk * mult);
     const fx = origin.clone().addScaledVector(facing, range * 0.6).setY(p.y + 0.6);
     a.particles.emit(fx, { count: combo ? 30 : 12, color: ['#7a4a21', '#a06a31', '#5a3a10'], speed: combo ? 6 : 3.5, life: 0.4, size: 0.16 });
@@ -213,6 +234,7 @@ export class CombatSystem {
   special(p) {
     // dual-specials (combo species) fire both at 80 % power
     const power = p.specialKeys.length > 1 ? 0.8 : 1;
+    this.arena.run.specials = (this.arena.run.specials || 0) + 1;
     p.specialKeys.forEach((k, i) => (i === 0 ? this.specialOne(p, k, power) : this.arena.later(0.35 * i, () => this.specialOne(p, k, power))));
   }
 

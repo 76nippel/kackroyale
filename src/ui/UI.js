@@ -1,5 +1,6 @@
 // UI manager: overlays, toasts, modals and screen switching.
 import { HUD } from './HUD.js';
+import { watchPixelEmoji } from './PixelEmoji.js';
 import { MainMenu } from './MainMenu.js';
 import { LobbyUI } from './LobbyUI.js';
 import { Thumbnailer, creatureThumb } from './Thumbnailer.js';
@@ -32,6 +33,7 @@ export class UI {
     this.modalEl.addEventListener('click', (e) => {
       if (e.target === this.modalEl) this.closeModal();
     });
+    watchPixelEmoji(root);
   }
 
   flash(color = '#ffffff', opacity = 0.9) {

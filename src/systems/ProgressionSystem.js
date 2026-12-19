@@ -63,15 +63,17 @@ export function rewardLabel(r = {}) {
   return parts.join(' · ');
 }
 
+// balancing: upgrades were maxed after a few runs while coins piled up. ×3 price and a gently rising curve
+const upCost = (base, step, l) => Math.round((base + l * step) * 3 * (1 + l * 0.08));
 export const UPGRADES = {
-  darm:    { name: 'Darm-Kapazität', icon: '🫃', desc: '+1 Futterplatz bei der Produktion', max: 4, cost: (l) => 60 + l * 90 },
-  ruestung:{ name: 'Porzellan-Panzer', icon: '🛡️', desc: '+8% Lebenspunkte in der Arena', max: 10, cost: (l) => 30 + l * 35 },
-  kraft:   { name: 'Brutalo-Training', icon: '💪', desc: '+7% Angriffsschaden', max: 10, cost: (l) => 30 + l * 35 },
-  furz:    { name: 'Turbo-Bohnen', icon: '💨', desc: '+8% Furz-Sprungkraft, schnellere Spezialfähigkeit', max: 6, cost: (l) => 40 + l * 40 },
-  magnet:  { name: 'Klo-Magnet', icon: '🧲', desc: '+25% Sammelradius', max: 6, cost: (l) => 25 + l * 30 },
-  glueck:  { name: 'Glücks-Pümpel', icon: '🍀', desc: 'Seltenere Beute', max: 8, cost: (l) => 50 + l * 55 },
-  ausdauer:{ name: 'Sprint-Darm', icon: '🏃', desc: '+15% Ausdauer', max: 5, cost: (l) => 25 + l * 25 },
-  fusion:  { name: 'Fusions-Reaktor', icon: '⚛️', desc: '+3% Chance auf bessere Fusionen', max: 5, cost: (l) => 80 + l * 80 },
+  darm:    { name: 'Darm-Kapazität', icon: '🫃', desc: '+1 Futterplatz bei der Produktion', max: 4, cost: (l) => upCost(60, 90, l) },
+  ruestung:{ name: 'Porzellan-Panzer', icon: '🛡️', desc: '+8% Lebenspunkte in der Arena', max: 10, cost: (l) => upCost(30, 35, l) },
+  kraft:   { name: 'Brutalo-Training', icon: '💪', desc: '+7% Angriffsschaden', max: 10, cost: (l) => upCost(30, 35, l) },
+  furz:    { name: 'Turbo-Bohnen', icon: '💨', desc: '+8% Furz-Sprungkraft, schnellere Spezialfähigkeit', max: 6, cost: (l) => upCost(40, 40, l) },
+  magnet:  { name: 'Klo-Magnet', icon: '🧲', desc: '+25% Sammelradius', max: 6, cost: (l) => upCost(25, 30, l) },
+  glueck:  { name: 'Glücks-Pümpel', icon: '🍀', desc: 'Seltenere Beute', max: 8, cost: (l) => upCost(50, 55, l) },
+  ausdauer:{ name: 'Sprint-Darm', icon: '🏃', desc: '+15% Ausdauer', max: 5, cost: (l) => upCost(25, 25, l) },
+  fusion:  { name: 'Fusions-Reaktor', icon: '⚛️', desc: '+3% Chance auf bessere Fusionen', max: 5, cost: (l) => upCost(80, 80, l) },
 };
 
 export function upgradeLevel(save, id) {

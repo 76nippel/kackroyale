@@ -21,6 +21,8 @@ import { creatureStars } from '../progression/MasterySystem.js';
 
 const GRAVITY = 26;
 
+const ROLL_TIME = 0.32;
+
 export class Player {
   constructor(arena, creature, save) {
     this.arena = arena;
@@ -199,6 +201,18 @@ export class Player {
     const moving = wish.lengthSq() > 0;
     if (moving) wish.normalize();
 
+    // dodge roll (C): short dash with invulnerability, costs stamina
+    this.rollCd = Math.max(0, (this.rollCd || 0) - dt);
+    if (input.pressed('KeyC') && this.rollCd <= 0 && this.stamina >= 20 && this.y < 0.3) {
+      this.rolling = ROLL_TIME;
+      this.rollCd = 0.65;
+      this.stamina -= 20;
+      this.staminaDelay = 0.7;
+      this.rollDir = moving ? wish.clone() : new THREE.Vector3(Math.sin(this.facing), 0, Math.cos(this.facing));
+      this.invuln = Math.max(this.invuln, ROLL_TIME + 0.05);
+      a.audio.play('jump');
+      a.particles.emit(this.pos.clone().setY(0.2), { count: 10, color: ['#8a7a5a', '#5a4a2a'], speed: 2.5, life: 0.4, size: 0.18 });
+    }
     const inSlime = a.inSlime(this.pos) && this.y < 0.2;
     let speed = this.speed;
     const sprinting = moving && (input.down('ShiftLeft') || input.down('ShiftRight')) && this.stamina > 1;
@@ -221,8 +235,14 @@ export class Player {
     }
     speed *= this.hazardSlow ?? 1;
     const accel = this.grounded ? 14 : 6;
-    this.vel.x += (wish.x * speed - this.vel.x) * Math.min(1, accel * dt);
-    this.vel.z += (wish.z * speed - this.vel.z) * Math.min(1, accel * dt);
+    if (this.rolling > 0) {
+      this.rolling -= dt;
+      this.vel.x = this.rollDir.x * 15;
+      this.vel.z = this.rollDir.z * 15;
+    } else {
+      this.vel.x += (wish.x * speed - this.vel.x) * Math.min(1, accel * dt);
+      this.vel.z += (wish.z * speed - this.vel.z) * Math.min(1, accel * dt);
+    }
     this.pos.addScaledVector(this.vel, dt);
     this.pos.addScaledVector(this.external, dt);
     this.external.multiplyScalar(Math.max(0, 1 - dt * 6));
@@ -321,7 +341,7 @@ export class Player {
     // visuals
     const m = this.model;
     m.position.set(this.pos.x, this.y, this.pos.z);
-    m.rotation.y = this.facing;
+    m.rotation.y = this.facing + (this.rolling > 0 ? (1 - this.rolling / ROLL_TIME) * Math.PI * 4 : 0);
     m.rotation.x = moving && this.grounded ? Math.sin(a.time * 16) * 0.06 : 0;
     m.visible = this.invuln <= 0 || Math.floor(this.invuln * 20) % 2 === 0;
     m.userData.update(a.time, dt);

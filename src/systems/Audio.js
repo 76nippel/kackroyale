@@ -85,6 +85,21 @@ export class AudioSystem {
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    // sewer echo: a generated impulse (decaying noise with early slap-back) feeds a shared reverb send
+    const rl = Math.floor(this.ctx.sampleRate * 2.4);
+    const ir = this.ctx.createBuffer(2, rl, this.ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const x = ir.getChannelData(ch);
+      for (let i = 0; i < rl; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 3.2) * (i % 4410 < 60 ? 2.2 : 1);
+    }
+    this.verb = this.ctx.createConvolver();
+    this.verb.buffer = ir;
+    const wet = this.ctx.createGain();
+    wet.gain.value = 0.32;
+    this.verb.connect(wet);
+    wet.connect(this.master);
+    const sendS = this.ctx.createGain(); sendS.gain.value = 0.55; this.sfx.connect(sendS); sendS.connect(this.verb);
+    const sendM = this.ctx.createGain(); sendM.gain.value = 0.4; this.musicGain.connect(sendM); sendM.connect(this.verb);
     this.applyVolume();
     if (this.pendingTrack) this.music(this.pendingTrack);
   }
@@ -181,12 +196,12 @@ export class AudioSystem {
     switch (name) {
       case 'fart': this.fart(opts.power ?? 1); break;
       case 'swing': this.noiseBurst(0.15, 900 * r(), 2, 0.18, 'bandpass', 0, 2500); break;
-      case 'hit': this.osc('square', 220 * r(), 60, 0.12, 0.22); this.noiseBurst(0.08, 1200, 1, 0.2); break;
-      case 'crit': this.osc('square', 520, 90, 0.2, 0.25); this.noiseBurst(0.15, 2000, 1, 0.25); break;
+      case 'hit': this.osc('square', 220 * r(), 60, 0.12, 0.2); this.osc('sine', 140, 40, 0.14, 0.45); this.noiseBurst(0.08, 1200, 1, 0.2); this.noiseBurst(0.1, 500, 3, 0.15, 'lowpass', 0, 150); break;
+      case 'crit': this.osc('square', 520, 90, 0.2, 0.25); this.osc('sine', 160, 35, 0.25, 0.6); this.noiseBurst(0.15, 2000, 1, 0.25); this.osc('triangle', 1760, 1760, 0.12, 0.08, 0.03); break;
       case 'squish': this.noiseBurst(0.12, 400 * r(), 4, 0.15, 'lowpass', 0, 150); break;
       case 'step': this.noiseBurst(0.07, 250 * r(), 3, 0.06, 'lowpass', 0, 120); break;
       case 'hurt': this.osc('sawtooth', 180, 70, 0.25, 0.28); break;
-      case 'enemyDie': this.osc('square', 600 * r(), 80, 0.18, 0.18); this.noiseBurst(0.2, 800, 1, 0.15); break;
+      case 'enemyDie': this.osc('square', 600 * r(), 80, 0.18, 0.16); this.noiseBurst(0.2, 800, 1, 0.15); this.noiseBurst(0.25, 500 * r(), 5, 0.22, 'lowpass', 0.04, 120); this.osc('sine', 300, 900, 0.1, 0.1, 0.12); break;
       case 'pickup': this.osc('sine', 660, 660, 0.07, 0.2); this.osc('sine', 990, 990, 0.1, 0.2, 0.06); break;
       case 'rarePickup':
         [0, 4, 7, 12, 16].forEach((n, i) => this.osc('triangle', NOTE(72 + n), NOTE(72 + n), 0.18, 0.22, i * 0.07));
@@ -206,7 +221,7 @@ export class AudioSystem {
       case 'gurgle':
         for (let i = 0; i < 6; i++) this.osc('sine', 80 + Math.random() * 120, 40 + Math.random() * 60, 0.25, 0.25, i * 0.12);
         break;
-      case 'plop': this.osc('sine', 400, 60, 0.3, 0.5); this.noiseBurst(0.5, 900, 1, 0.3, 'lowpass', 0.05, 200); break;
+      case 'plop': this.osc('sine', 400, 60, 0.3, 0.5); this.noiseBurst(0.5, 900, 1, 0.3, 'lowpass', 0.05, 200); for (let i = 0; i < 3; i++) this.osc('sine', 250 + i * 140, 900 + i * 200, 0.09, 0.12, 0.3 + i * 0.09); break;
       case 'flush': this.noiseBurst(1.6, 300, 0.7, 0.35, 'lowpass', 0, 2000); break;
       case 'evolve':
         this.osc('sawtooth', 110, 1760, 2.5, 0.18);
@@ -261,19 +276,48 @@ export class AudioSystem {
     const tr = TRACKS[this.track];
     if (!tr || !this.ctx) return;
     const stepDur = 60 / tr.bpm / 2;
+    // 8-bar song: the pattern is transposed per bar (a small chord progression), lead varies between bars
+    const PROG = [0, 0, -4, -2, 0, 3, -4, -5];
     while (this.nextTime < this.ctx.currentTime + 0.15) {
       const i = this.step % 16;
+      const bar = Math.floor(this.step / 16) % 8;
+      const tp = PROG[bar];
       const when = this.nextTime - this.ctx.currentTime;
       const b = tr.bass[i];
-      if (b) this.osc('triangle', NOTE(b), NOTE(b), stepDur * 1.6, 0.5, when, this.musicGain);
+      if (b) {
+        this.osc('triangle', NOTE(b + tp), NOTE(b + tp), stepDur * 1.6, 0.5, when, this.musicGain);
+        this.osc('square', NOTE(b + tp + 12), NOTE(b + tp + 12), stepDur * 0.5, 0.05, when, this.musicGain);
+      }
+      // pad: a soft minor triad at the start of each bar
+      if (i === 0) for (const n of [0, 3, 7]) this.osc('sawtooth', NOTE(tr.bass[0] + 24 + tp + n), NOTE(tr.bass[0] + 24 + tp + n), stepDur * 14, 0.025, when, this.musicGain);
       const l = tr.lead[i];
-      // lead only plays every other bar for variation
-      if (l && Math.floor(this.step / 16) % 2 === 0) this.osc(tr.wave, NOTE(l), NOTE(l), stepDur * 0.9, 0.12, when, this.musicGain);
+      // lead: bars 1-2 plain, bar 3 an octave up, bars 4+ only every other note (breathing room)
+      if (l && bar !== 1 && (bar < 4 || i % 2 === 0)) this.osc(tr.wave, NOTE(l + tp + (bar === 2 ? 12 : 0)), NOTE(l + tp + (bar === 2 ? 12 : 0)), stepDur * 0.9, 0.11, when, this.musicGain);
       if (i % 4 === 0) this.kick(when);
       if (i % 4 === 2) this.hat(when);
+      if (i === 4 || i === 12) this.snare(when);
+      if (bar === 7 && i >= 12) this.snare(when); // fill before the loop restarts
       this.step++;
       this.nextTime += stepDur;
     }
+  }
+
+  snare(when) {
+    const t = this.ctx.currentTime + when;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1800;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.musicGain);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + 0.15);
+    this.osc('triangle', 190, 140, 0.08, 0.15, when, this.musicGain);
   }
 
   kick(when) {

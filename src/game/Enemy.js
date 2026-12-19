@@ -335,6 +335,8 @@ export class Enemy {
         case 'charge': this.chargeAI(dt, dir, dist, move); break;
         case 'ranged': this.rangedAI(dt, dir, dist, move); break;
         case 'kamikaze': this.kamikazeAI(dt, dir, dist, move); break;
+        case 'swarm': this.swarmAI(dt, dir, dist, move); break;
+        case 'mortar': this.mortarAI(dt, dir, dist, move); break;
         default: this.meleeAI(dt, dir, dist, move);
       }
     }
@@ -426,6 +428,42 @@ export class Enemy {
     }
   }
 
+  // circle the player, then dive in for one bite
+  swarmAI(dt, dir, dist, move) {
+    const a = this.arena;
+    for (const w of this.model.children) if (w.name === 'wing') w.rotation.y = Math.sin(a.time * 60) * 0.6;
+    if (this.state === 'dive') {
+      move.copy(this.lock).multiplyScalar(2.2);
+      if (!this.hitDone && dist < this.radius + a.player.radius + 0.3) { this.hitDone = true; a.combat.damagePlayer(this.dmg, this); }
+      if (this.stateTime > 0.6) { this.state = 'chase'; this.stateTime = 0; this.cooldown = this.def.cooldown * (0.7 + Math.random() * 0.6); }
+      return;
+    }
+    // orbit: tangent plus a pull towards a 4.5 m ring
+    const side = this.pos.x > 0 ? 1 : -1;
+    move.set(-dir.z * side, 0, dir.x * side).addScaledVector(dir, (dist - 4.5) * 0.5);
+    if (this.cooldown <= 0 && dist < 8) { this.state = 'dive'; this.stateTime = 0; this.hitDone = false; this.lock = dir.clone(); a.audio.play('bubble'); }
+  }
+
+  // keep distance, mark the player's spot, slime lands there a moment later
+  mortarAI(dt, dir, dist, move) {
+    const a = this.arena;
+    if (dist > 14) move.copy(dir);
+    else if (dist < 8) move.copy(dir).negate();
+    if (dist < this.def.range && this.cooldown <= 0) {
+      this.cooldown = this.def.cooldown * (0.8 + Math.random() * 0.4);
+      const tp = a.player.pos.clone().addScaledVector(a.player.vel, 0.5).setY(0);
+      a.addWarning(tp.clone(), 2.2, 1.1);
+      a.particles.emit(this.pos.clone().setY(1.6), { count: 10, color: ['#b6ff00', '#4a8a1a'], speed: 3, up: 3, life: 0.6, size: 0.2 });
+      a.audio.play('gurgle');
+      a.later(1.1, () => {
+        if (this.dead) return;
+        a.particles.emit(tp.clone().setY(0.4), { count: 24, color: ['#b6ff00', '#4a8a1a'], speed: 5, up: 1.5, life: 0.6, size: 0.25 });
+        a.combat.shockwave(tp, 2.2, this.dmg, 'enemy', { color: ['#b6ff00'] });
+        a.hazards.addPool(tp, 1.6, 3, this.dmg * 0.3, '#b6ff00');
+      });
+    }
+  }
+
   kamikazeAI(dt, dir, dist, move) {
     const a = this.arena;
     if (this.state === 'chase') {
@@ -445,6 +483,7 @@ export class Enemy {
     const a = this.arena;
     const c = a.combat;
     if (this.phase === 1 && this.hp < this.maxHp * 0.5) this.enterPhase2();
+    else if (this.phase === 2 && this.hp < this.maxHp * 0.25) this.enterPhase3();
     if (this.state === 'chase') {
       move.copy(dir);
       if (dist < this.def.range + a.player.radius && this.cooldown <= 0) {
@@ -452,8 +491,8 @@ export class Enemy {
         c.damagePlayer(this.dmg, this, dir.clone().multiplyScalar(12));
         this.model.position.addScaledVector(dir, 0.6);
       }
-      if (this.stateTime > (this.phase === 2 ? 2.8 : 4.5)) {
-        const attacks = this.phase === 2 ? [...this.def.attacks, ...(this.def.phase2 || [])] : this.def.attacks;
+      if (this.stateTime > [0, 4.5, 2.8, 1.8][this.phase]) {
+        const attacks = this.phase >= 2 ? [...this.def.attacks, ...(this.def.phase2 || [])] : this.def.attacks;
         let next = attacks[Math.floor(Math.random() * attacks.length)];
         if (next === this.lastAttack) next = attacks[Math.floor(Math.random() * attacks.length)];
         this.lastAttack = next;
@@ -567,7 +606,7 @@ export class Enemy {
         if (t > 1.8) this.endAttack();
         break;
       case 'nova': { // 360° ring of projectiles, twice in phase 2
-        const waves = this.phase === 2 ? 2 : 1;
+        const waves = this.phase >= 2 ? 2 : 1;
         const fired = this.novaFired || 0;
         if (fired < waves && t > 0.5 + fired * 0.6) {
           this.novaFired = fired + 1;
@@ -586,7 +625,7 @@ export class Enemy {
         if (!this.acted) {
           this.acted = true;
           a.audio.play('bossRoar');
-          const n = this.phase === 2 ? 8 : 5;
+          const n = this.phase >= 2 ? 8 : 5;
           for (let i = 0; i < n; i++) {
             const tp = a.player.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 12, 0, (Math.random() - 0.5) * 12));
             if (i === 0) tp.copy(a.player.pos);
@@ -629,6 +668,21 @@ export class Enemy {
     a.shake(1.2);
     a.flashScreen('#ff0000');
     a.particles.emit(this.pos.clone().setY(2), { count: 120, color: [this.def.color || '#ff0000', '#ffffff'], speed: 10, up: 1, life: 1.2, size: 0.35 });
+    this.endAttack();
+  }
+
+  // last quarter: faster, attacks back to back, calls help once
+  enterPhase3() {
+    const a = this.arena;
+    this.phase = 3;
+    this.speed *= 1.15;
+    this.dmg *= 1.15;
+    for (const mt of this.mats) mt.userData.base.lerp(new THREE.Color('#ff3a00'), 0.4);
+    a.hud.banner(`${this.def.name}: RASEREI`, 'Letzte Phase – gleich hast du ihn!');
+    a.audio.play('bossRoar');
+    a.shake(1.5);
+    a.flashScreen('#ff6a00');
+    for (let i = 0; i < 3; i++) a.spawnEnemy(a.randomEnemyType(), this.pos.clone().add(new THREE.Vector3(Math.cos(i * 2.1) * 4, 0, Math.sin(i * 2.1) * 4)));
     this.endAttack();
   }
 

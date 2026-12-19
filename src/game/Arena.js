@@ -7,7 +7,8 @@ import { Player } from './Player.js';
 import { displayName } from '../creatures/Creature.js';
 import { teamSynergies } from '../creatures/ElementSystem.js';
 import { Enemy, ENEMY_TYPES, BOSS_TYPES, BOSS_ORDER } from './Enemy.js';
-import { CombatSystem } from './CombatSystem.js';
+import { CombatSystem, comboMult } from './CombatSystem.js';
+import { GUIDE_STEPS, guideIndex } from './FirstFightGuide.js';
 import { ITEMS, RARITIES, rollLoot } from '../inventory/FoodDatabase.js';
 import { MUTATIONS } from '../creatures/MutationSystem.js';
 import { buildToilet } from '../lobby/Lobby.js';
@@ -57,6 +58,8 @@ export class Arena {
     this.hazards = new ArenaHazards(this, HALF);
     this.env = new SewerEnvironment(this, HALF, SECRET);
     this.events = new ArenaEvents(this);
+    this.hitStop = 0;
+    this.chain = { n: 0, t: 0 }; // hit combo
     this.player = new Player(this, creature, this.save);
     // arena team: up to three own creatures, switch with 1/2/3; each keeps its own HP, a fallen one stays down
     this.team = teamCreatures.map((c) => ({ c, hp: null, dead: false, used: false }));
@@ -84,6 +87,7 @@ export class Arena {
     this.wasLocked = false;
     this.audio.music(this.biome.music);
     this.mode?.init(this);
+    this.guide = !mode && !this.save.stats.runs && !this.save.tutorial?.guideDone ? { moved: 0, rolled: false, damage: 0, combo: 0, specials: 0, wave: 0, shown: -1 } : null;
     // rare NPC: Opa Ratte shows up in some normal runs from wave 2 and asks for help
     this.opa = !mode && !this.save.secrets.opa && Math.random() < 0.12 ? { pending: true } : null;
   }
@@ -373,6 +377,12 @@ export class Arena {
     }
     if (elite) this.particles.ring(p.clone().setY(0.4), { count: 30, color: ['#ffd23f', '#ffffff'], speed: 6, life: 0.5, size: 0.25 });
     this.enemies.push(e);
+    // group enemies bring their swarm along
+    if (!boss && e.def.group && !this.spawningGroup) {
+      this.spawningGroup = true;
+      for (let i = 1; i < e.def.group; i++) this.spawnEnemy(type, p.clone().add(new THREE.Vector3(Math.cos(i * 2) * 1.5, 0, Math.sin(i * 2) * 1.5)));
+      this.spawningGroup = false;
+    }
     this.particles.emit(p.clone().setY(0.5), { count: boss ? 80 : 14, color: ['#3a3a2a', '#5a5a3a', '#8ac83a'], speed: boss ? 8 : 3, up: 1, life: 0.8, size: boss ? 0.4 : 0.2 });
     if (boss) {
       this.boss = e;
@@ -409,7 +419,7 @@ export class Arena {
     const r = this.run;
     r.kills++;
     r.xp += e.def.xp;
-    r.score += (e.def.score + this.run.wave * 2) * r.mult * (e.elite ? 3 : 1);
+    r.score += Math.round((e.def.score + this.run.wave * 2) * r.mult * (e.elite ? 3 : 1) * comboMult(this.chain.n));
     this.creature.kills++;
     const luck = this.player.mods.luck;
     if (e.elite) {
@@ -801,6 +811,7 @@ export class Arena {
     this.particles.emit(p.pos.clone().setY(1), { count: 50, color: ['#ffffff', '#ffd23f', '#8ac83a'], speed: 6, up: 1, life: 0.8, size: 0.2 });
     this.audio.play('teleport');
     this.hud.show(this);
+    if (this.guide) this.guide.shown = -1;
     this.hud.banner(forced ? 'EINGEWECHSELT!' : 'WECHSEL!', `${displayName(next.c)} übernimmt.`);
     return true;
   }
@@ -854,6 +865,28 @@ export class Arena {
     });
   }
 
+  // first arena run ever: step-by-step hints that wait for the real action
+  updateGuide(dt) {
+    const g = this.guide;
+    const p = this.player;
+    g.moved += Math.hypot(p.vel.x, p.vel.z) * dt;
+    if (p.rolling > 0) g.rolled = true;
+    g.damage = this.run.damage || 0;
+    g.combo = Math.max(g.combo, this.chain.n);
+    g.specials = this.run.specials || 0;
+    g.wave = this.run.wave;
+    const i = guideIndex(g);
+    if (i >= GUIDE_STEPS.length) {
+      this.guide = null;
+      this.save.tutorial.guideDone = true;
+      this.hud.guide(null);
+      this.hud.banner('Gut gemacht!', 'Jetzt weißt du alles für den Kampf.');
+      this.audio.play('rarePickup');
+      return;
+    }
+    if (i !== g.shown) { g.shown = i; this.hud.guide(GUIDE_STEPS[i].text, i + 1, GUIDE_STEPS.length); if (i) this.audio.play('pickup'); }
+  }
+
   update(dt) {
     const input = this.input;
     // losing pointer lock (Esc) pauses the game
@@ -866,12 +899,17 @@ export class Arena {
       input.endFrame();
       return;
     }
+    // hit stop: the world freezes for a few frames on strong hits (input stays queued)
+    if (this.hitStop > 0) { this.hitStop -= dt; return; }
+    this.chain.t -= dt;
+    if (this.chain.t <= 0 && this.chain.n) this.chain.n = 0;
     this.time += dt;
     this.run.startTime += dt;
 
     this.switchCd = Math.max(0, this.switchCd - dt);
     if (this.team.length > 1) ['Digit1', 'Digit2', 'Digit3'].forEach((k, i) => { if (input.pressed(k)) this.switchTo(i); });
     this.player.update(dt, input, this.cam);
+    if (this.guide) this.updateGuide(dt);
     this.updateShadows(dt);
     this.cam.update(dt, new THREE.Vector3(this.player.pos.x, this.player.y * 0.6 + Math.max(0, this.player.size - 1) * 0.6, this.player.pos.z), input, this.save.settings);
     for (const e of [...this.enemies]) {

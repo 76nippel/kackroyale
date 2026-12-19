@@ -32,6 +32,7 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 | Linksklick | Angriff, jeder 3. Treffer ist ein Slam |
 | Leertaste | Furz-Jump, in der Luft nochmal = Doppel-Furz, harte Landung = Stampfer |
 | Shift | Sprint |
+| C | Ausweichrolle (kurz unverwundbar, kostet Ausdauer) |
 | 1 / 2 / 3 | Kreatur im Arena-Team wechseln (8 s Abklingzeit) |
 | Q | Aktive Fähigkeit aus dem Fähigkeitenbaum |
 | E | Spezialfähigkeit (Element, Spezialform oder Salmonellen/Hämorrhoiden; Kombi-Arten feuern zwei) |
@@ -86,6 +87,16 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 - **Optionen**: Soundeffekte, Musik, Grafikqualität, Schatten (Arena), FPS-Limit, Partikeldichte, PS1-Look, Vollbild, Leistungsmodus, Kamera-Empfindlichkeit und -Abstand, Y-Invertierung, Steuerungsübersicht.
 - **Speichern**: Autosave jede Minute, bei jeder Aktion und beim Verlassen; „Jetzt speichern“; alle 15 Minuten eine Sicherung (die letzten 5), auch manuell; Wiederherstellen; Export als Text oder Datei. Ist der Spielstand beschädigt, lädt das Spiel automatisch die letzte funktionierende Sicherung und sagt Bescheid.
 - **Tutorial**: 10 Schritte, die nur durch echtes Benutzen zählen. Überspringbar, unter Optionen jederzeit neu startbar. Belohnung pro Schritt nur einmal.
+
+## Feinschliff-Update
+- **Pixel-Bilder:** Alle Emojis in der Oberfläche werden automatisch als 16×16-Pixelgrafik gezeichnet (`src/ui/PixelEmoji.js`).
+- **Sound und Musik:** Hall, kräftigere Treffer-Sounds, 8-Takt-Song mit Bass, Flächen, Melodie-Variationen und Snare.
+- **Handy/Tablet:** Stick links, Umsehen rechts, Knöpfe HAU/SPRUNG/ROLLE/SPRINT/E/Q/1-3/Pause; eigenes Layout für kleine Bildschirme.
+- **Kampfgefühl:** Trefferstopp, Combo-Zähler (+2 % Punkte pro Treffer, max. +100 %), Ausweichrolle auf C.
+- **Neue Gegner:** Kakerlaken-Panzer (blockt Treffer von vorn, Combo-Schlag betäubt ihn), Kloakenfliegen (Vierer-Schwarm, kreist und sticht), Schleim-Mörser (markiert den Boden, Schleim schlägt ein und hinterlässt eine Pfütze).
+- **Boss-Phase 3:** unter 25 % Leben rast der Boss, greift schneller an und ruft 3 Helfer.
+- **Balancing:** Upgrades kosten mehr und steigen pro Stufe stärker.
+- **Intro:** Beim ersten Start bringt Mama Essen, danach machst du deine erste Kackwurst selbst. Der erste Arena-Kampf erklärt Schritt für Schritt Bewegen, Hauen, Rolle, Combo, Spezial und die erste Welle.
 
 ## Menü-Aufbau
 Linke Leiste mit 10 Bereichen, zusammengehörige Seiten liegen als Unter-Tabs oben im Panel: Mensch (Füttern, Aussehen) · Basis (Basis, Brutstation) · Shop (Shop, Upgrades) · Inventar · Kackdex (Arten, Meine Kreaturen) · Labor (Fusionslabor, Evolution, Fähigkeiten) · Kämpfen (Arena, Training, Dungeon, Boss-Raid) · Belohnungen (Tägliche Belohnung, Aufgaben) · Profil (Profil, Erfolge) · Optionen. Oberfläche im Pixel-Stil (Schrift Pixelify Sans, eckige Kanten, keine Verläufe, keine sichtbaren Scrollbalken).

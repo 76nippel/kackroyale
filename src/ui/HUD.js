@@ -3,6 +3,8 @@ import { RARITIES } from '../inventory/FoodDatabase.js';
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { displayName } from '../creatures/Creature.js';
 import { esc } from './dom.js';
+import { comboMult } from '../game/CombatSystem.js';
+import { TouchControls, isTouch } from '../game/TouchControls.js';
 
 export class HUD {
   constructor(ui) {
@@ -26,6 +28,8 @@ export class HUD {
       <div class="hud-hint hidden"></div>
       <div class="hud-loot"></div>
       <div class="hud-cross">+</div>
+      <div class="hud-guide hidden"><small></small><span></span></div>
+      <div class="hud-combo hidden"><b data-h="combo">0</b><span>COMBO</span><small data-h="combob"></small></div>
       <div class="hud-team"></div>
       <div class="hud-bottom">
         <div class="hud-name"></div>
@@ -44,7 +48,7 @@ export class HUD {
           <button class="btn" data-act="quit">Runde beenden (Beute behalten)</button>
           <div class="pause-help">
             <b>Steuerung</b><br>WASD bewegen · Maus umsehen · Linksklick angreifen (3. Treffer = Slam)<br>
-            Leertaste Furz-Jump (2× = Doppelsprung, harte Landung = Stampfer)<br>Shift Sprint · E Spezialfähigkeit · Mausrad Zoom · Esc/P Pause
+            Leertaste Furz-Jump (2× = Doppelsprung, harte Landung = Stampfer)<br>Shift Sprint · C Ausweichrolle · E Spezialfähigkeit · Mausrad Zoom · Esc/P Pause
           </div>
         </div>
       </div>`;
@@ -69,11 +73,14 @@ export class HUD {
 
   show(arena) {
     this.arena = arena;
+    // phones/tablets: on-screen stick and buttons (created once, fed into the same Input)
+    if (isTouch() && !this.touch) { this.touch = new TouchControls(this.el, arena.input); this.el.classList.add('is-touch'); }
     this.el.classList.remove('hidden');
     this.q('.pause').classList.add('hidden');
     this.q('.hud-boss').classList.add('hidden');
     this.q('.hud-loot').innerHTML = '';
     this.hint(null);
+    this.guide(null);
     const p = arena.player;
     const sp = getSpecies(p.creature.speciesId);
     this.q('.hud-name').innerHTML = `${esc(displayName(p.creature))} <small>Lv ${p.creature.level} · ${esc(sp.name)}</small>`;
@@ -107,6 +114,9 @@ export class HUD {
     this.refs.cur.textContent = r.currency;
     this.refs.items.textContent = r.itemCount;
     this.refs.crys.textContent = r.crystals;
+    const n = a.chain?.n || 0;
+    this.q('.hud-combo').classList.toggle('hidden', n < 3);
+    if (n >= 3) { this.refs.combo.textContent = `×${n}`; this.refs.combob.textContent = `+${Math.round((comboMult(n) - 1) * 100)} % Punkte`; }
     const t = Math.floor(r.startTime);
     this.refs.time.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
     this.q('.bar.hp i').style.width = `${(p.hp / p.maxHp) * 100}%`;
@@ -145,6 +155,15 @@ export class HUD {
     this.bannerTimer = setTimeout(() => b.classList.remove('show'), 2800);
   }
 
+  // first-fight guide box (step i of n)
+  guide(text, i = 0, n = 0) {
+    const g = this.q('.hud-guide');
+    g.classList.toggle('hidden', !text);
+    if (!text) return;
+    g.querySelector('small').textContent = `ERSTER KAMPF ${i}/${n}`;
+    g.querySelector('span').textContent = text;
+  }
+
   hint(text) {
     const h = this.q('.hud-hint');
     h.classList.toggle('hidden', !text);
@@ -161,6 +180,7 @@ export class HUD {
   }
 
   lockHint(show) {
+    if (this.touch) show = false; // no mouse to capture on touch screens
     if (this.lockShown === show) return;
     this.lockShown = show;
     this.q('.hud-lock').classList.toggle('hidden', !show);

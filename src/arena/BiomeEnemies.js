@@ -8,6 +8,12 @@ export const BIOME_ENEMY_TYPES = {
   imp:         { name: 'Darm-Imp', hp: 30, dmg: 10, speed: 5.6, radius: 0.5, xp: 11, score: 22, cooldown: 2.2, range: 1.4, weak: 'eis', minWave: 1, weight: 3, ai: 'charge' },
   alien:       { name: 'Klo-Alien', hp: 34, dmg: 9, speed: 3.4, radius: 0.55, xp: 12, score: 24, cooldown: 1.8, range: 12, weak: 'strom', minWave: 1, weight: 3, ai: 'ranged', shot: '#ff5aff' },
   lavaklumpen: { name: 'Lavaklumpen', hp: 24, dmg: 26, speed: 5.4, radius: 0.6, xp: 10, score: 20, cooldown: 0, range: 1.9, weak: 'eis', minWave: 1, weight: 3, ai: 'kamikaze', boom: ['#ff4a00', '#ffd000', '#3a0a00'] },
+  // shield: blocks normal hits from the front, a combo slam or a hit from behind breaks through
+  panzerkaefer: { name: 'Kakerlaken-Panzer', hp: 70, dmg: 13, speed: 2.8, radius: 0.8, xp: 16, score: 35, cooldown: 1.6, range: 1.7, weak: 'feuer', minWave: 3, weight: 2, ai: 'shield' },
+  // swarm: comes in groups of 4, circles the player and dives in one after another
+  kloakenfliege: { name: 'Kloakenfliege', hp: 12, dmg: 5, speed: 6.5, radius: 0.4, xp: 4, score: 8, cooldown: 2.6, range: 1.2, weak: 'strom', minWave: 2, weight: 2, ai: 'swarm', group: 4, floats: true },
+  // mortar: keeps its distance and lobs slime onto a marked spot
+  schleimmoerser: { name: 'Schleim-Mörser', hp: 40, dmg: 14, speed: 2.4, radius: 0.7, xp: 14, score: 30, cooldown: 3.4, range: 16, weak: 'eis', minWave: 4, weight: 1.6, ai: 'mortar' },
 };
 
 function eyes(g, x, y, z, s, pupil = '#111111', white = '#ffffff') {
@@ -166,6 +172,72 @@ export const BIOME_ENEMY_BUILDERS = {
     glow.name = 'fuse';
     g.add(glow);
     eyes(g, 0, 0.7, 0.45, 0.08, '#000000', '#ffd000');
+    return g;
+  },
+  panzerkaefer() {
+    const g = new THREE.Group();
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), mat('#5a2a10'));
+    shell.scale.set(1, 0.8, 1.3);
+    shell.position.y = 0.45;
+    g.add(shell);
+    const belly = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.7, 0.3, 8), mat('#2a1408'));
+    belly.scale.z = 1.3;
+    belly.position.y = 0.4;
+    g.add(belly);
+    // the shield: a dented toilet lid held in front
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.12, 10), mat('#d8d8cc'));
+    lid.rotation.x = Math.PI / 2;
+    lid.position.set(0, 0.8, 1.15);
+    lid.name = 'shield';
+    g.add(lid);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 3), mat('#1a0a04'));
+        leg.rotation.z = s * 1.1;
+        leg.position.set(s * 0.8, 0.3, 0.5 - i * 0.5);
+        g.add(leg);
+      }
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 3), mat('#1a0a04'));
+      ant.rotation.x = 0.9;
+      ant.position.set(s * 0.25, 1.4, 0.9);
+      g.add(ant);
+    }
+    eyes(g, 0, 1.0, 0.95, 0.08, '#000000', '#ffcf3a');
+    return g;
+  },
+  kloakenfliege() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 4), mat('#1a2a1a'));
+    body.scale.z = 1.4;
+    body.position.y = 0.5;
+    g.add(body);
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.25), basicMat('#c8e8ff'));
+      wing.material.transparent = true;
+      wing.material.opacity = 0.6;
+      wing.material.side = THREE.DoubleSide;
+      wing.rotation.x = -Math.PI / 2;
+      wing.position.set(s * 0.35, 0.72, -0.05);
+      wing.name = 'wing';
+      g.add(wing);
+    }
+    eyes(g, 0, 0.6, 0.3, 0.09, '#000000', '#ff2a2a');
+    return g;
+  },
+  schleimmoerser() {
+    const g = new THREE.Group();
+    const blob = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), mat('#4a8a1a', { emissive: new THREE.Color('#183a00') }));
+    blob.scale.y = 0.75;
+    blob.position.y = 0.55;
+    g.add(blob);
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.9, 7), mat('#5a5a62'));
+    pipe.rotation.x = -0.6;
+    pipe.position.set(0, 1.1, 0.25);
+    g.add(pipe);
+    const goo = new THREE.Mesh(new THREE.SphereGeometry(0.2, 5, 4), basicMat('#b6ff00'));
+    goo.position.set(0, 1.5, 0.5);
+    g.add(goo);
+    eyes(g, 0, 0.75, 0.6, 0.09);
     return g;
   },
 };

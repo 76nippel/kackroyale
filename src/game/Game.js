@@ -24,6 +24,7 @@ import { esc } from '../ui/dom.js';
 import { disposeObject } from '../render/ps1.js';
 import { Particles } from '../render/Particles.js';
 import { effectiveGfx } from '../systems/Settings.js';
+import { playIntro } from '../lobby/Intro.js';
 import { checkTutorial, startTutorial, tutorialFlag } from '../progression/TutorialSystem.js';
 
 export class Game {
@@ -176,7 +177,20 @@ export class Game {
     this.audio.music('lobby');
   }
 
-  goLobby(tab) {
+  async goLobby(tab) {
+    // very first start: Mama brings food, then the player produces for real
+    if (!this.save.introSeen) {
+      this.save.introSeen = true;
+      this.persist();
+      if (!this.save.creatures.length) {
+        this.mode = 'intro';
+        this.input.enabled = false;
+        this.lobby.setActiveCreature(null);
+        await playIntro(this);
+        tab = 'fuettern';
+        this.save.tutorialSeen = true; // the intro replaces the help popup
+      }
+    }
     this.mode = 'lobby';
     this.input.enabled = false;
     this.clearProduced();

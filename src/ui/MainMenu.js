@@ -56,7 +56,7 @@ export class MainMenu {
         <li><b>Kackdex</b> – sammle alle ${SPECIES_LIST.length} Arten. Mutationskombinationen erzeugen geheime Spezialformen!</li>
       </ol>
       <h3>Arena-Steuerung</h3>
-      <p>WASD bewegen · Maus umsehen (Klick fängt die Maus, ohne Fangen: rechte Maustaste halten) · Linksklick angreifen, jeder 3. Treffer ist ein Slam · Leertaste Furz-Jump, in der Luft nochmal = Doppel-Furz, harte Landung = Stampfer · Shift Sprint · E Spezialfähigkeit · Mausrad Zoom · Esc oder P Pause</p>
+      <p>WASD bewegen · Maus umsehen (Klick fängt die Maus, ohne Fangen: rechte Maustaste halten) · Linksklick angreifen, jeder 3. Treffer ist ein Slam · Leertaste Furz-Jump, in der Luft nochmal = Doppel-Furz, harte Landung = Stampfer · Shift Sprint · C Ausweichrolle · E Spezialfähigkeit · Mausrad Zoom · Esc oder P Pause</p>
       <p class="muted">Tipp: Die rissige Wand im Norden verbirgt etwas … und in jeder Arena liegen 3 versteckte Kristalle.</p>
       <div class="row end"><button class="btn" data-m="ok">Alles klar</button></div>`);
   }
