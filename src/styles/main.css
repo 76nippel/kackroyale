@@ -581,3 +581,34 @@ img.pxe { height: 1.3em; width: auto; image-rendering: pixelated; vertical-align
 .intro-box p { margin: 0 0 12px; font-size: 18px; line-height: 1.35; }
 .intro-btns { display: flex; justify-content: space-between; gap: 10px; }
 .is-touch .hud-guide { top: 64px; }
+
+/* Glücks-Klo opening */
+.klo-open { position: fixed; inset: 0; z-index: 70; background: rgba(8, 6, 4, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; font-family: var(--head); color: #f4ecd8; }
+.klo-rays { pointer-events: none; position: absolute; left: 50%; top: 42%; width: 1400px; height: 1400px; margin: -700px 0 0 -700px; opacity: 0; background: repeating-conic-gradient(var(--glow) 0deg 8deg, transparent 8deg 22deg); animation: kloRays 6s linear infinite; }
+.klo-open[data-stage="2"] .klo-rays { opacity: 0.08; }
+.klo-open[data-stage="3"] .klo-rays { opacity: 0.18; }
+.klo-open.flushed .klo-rays { opacity: 0.35; transition: opacity 0.3s; }
+.klo-stage { position: relative; width: 200px; height: 200px; }
+.klo-toilet { position: absolute; inset: 0; width: 200px; height: 200px; image-rendering: pixelated; animation: kloDrop 0.6s steps(6) both; }
+.klo-open[data-stage="2"] .klo-toilet { filter: drop-shadow(0 0 0 var(--glow)) drop-shadow(4px 0 0 var(--glow)) drop-shadow(-4px 0 0 var(--glow)); }
+.klo-open[data-stage="3"] .klo-toilet { filter: drop-shadow(6px 0 0 var(--glow)) drop-shadow(-6px 0 0 var(--glow)) drop-shadow(0 -6px 0 var(--glow)); }
+.klo-toilet.shake { animation: kloShake 0.4s steps(8); }
+.klo-open[data-stage="3"] .klo-toilet.shake { animation: kloShake 0.12s steps(4) 4; }
+.klo-open.flushed .klo-toilet { animation: kloJump 0.5s steps(6); }
+.klo-geyser { position: absolute; left: 50%; bottom: 120px; width: 44px; margin-left: -22px; height: 0; background: repeating-linear-gradient(0deg, #4aa8ff 0 8px, #9ad4ff 8px 16px); border: 3px solid #1a3a6a; border-bottom: none; }
+.klo-open.flushed .klo-geyser { animation: kloGeyser 1.1s steps(10) forwards; }
+.klo-items { display: flex; gap: 12px; margin-top: 18px; min-height: 120px; flex-wrap: wrap; justify-content: center; max-width: 92vw; }
+.klo-item { width: 120px; padding: 10px 6px; background: #1a140c; border: 4px solid var(--c); box-shadow: 4px 4px 0 #000; text-align: center; animation: kloPop 0.45s steps(6) both; }
+.klo-item .ki-icon { font-size: 40px; display: block; }
+.klo-item .ki-icon img.pxe { height: 48px; }
+.klo-item b { display: block; font-size: 13px; overflow-wrap: anywhere; margin-top: 4px; }
+.klo-item small { color: var(--c); font-size: 12px; }
+.klo-hint { font-size: 22px; color: var(--yellow); text-shadow: 3px 3px 0 #000; margin: 14px 0 0; }
+.klo-done { margin-top: 14px; }
+@keyframes kloRays { to { transform: rotate(360deg); } }
+@keyframes kloDrop { 0% { transform: translateY(-120vh); } 70% { transform: translateY(12px) scale(1.1, 0.85); } 100% { transform: none; } }
+@keyframes kloShake { 0%, 100% { transform: none; } 25% { transform: translateX(-10px) rotate(-6deg); } 50% { transform: translateY(-8px) rotate(4deg); } 75% { transform: translateX(10px) rotate(6deg); } }
+@keyframes kloJump { 0% { transform: scale(1.2, 0.7); } 40% { transform: translateY(-40px) scale(0.9, 1.2); } 100% { transform: none; } }
+@keyframes kloGeyser { 0% { height: 0; } 40% { height: 60vh; } 100% { height: 0; opacity: 0; } }
+@keyframes kloPop { 0% { transform: translate(calc(var(--dx) * -1), -160px) scale(0.2) rotate(-30deg); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } 100% { transform: none; } }
+.klo-open > :not(.klo-rays) { position: relative; z-index: 1; }

@@ -80,6 +80,7 @@ export function buy(save, { key, offerId } = {}, now = Date.now(), rng = Math.ra
   let text = entry.name;
   let rare = RARITIES[entry.rarity].order >= 3;
   const inv = new Inventory(save);
+  const out = {};
   const active = save.creatures.find((c) => c.uid === save.activeCreature);
   switch (entry.kind) {
     case 'item': inv.add(entry.ref, 1); break;
@@ -93,15 +94,15 @@ export function buy(save, { key, offerId } = {}, now = Date.now(), rng = Math.ra
     case 'skin': save.cosmetics.skins.push(entry.ref); text = `Skin ${SKINS[entry.ref].name} freigeschaltet`; break;
     case 'accessory': save.cosmetics.accessories.push(entry.ref); text = `${ACCESSORIES[entry.ref].name} freigeschaltet`; break;
     case 'booster': save.boosters[entry.ref] = (save.boosters[entry.ref] || 0) + entry.runs; text = `${entry.name} aktiv für ${save.boosters[entry.ref]} Runden`; break;
-    case 'special': text = applySpecial(save, entry.ref, active, inv, rng) || text; if (entry.ref === 'mythos_kapsel') rare = true; break;
+    case 'special': text = applySpecial(save, entry.ref, active, inv, rng, out) || text; if (entry.ref === 'mythos_kapsel') rare = true; break;
     default: break;
   }
   if (offer) save.shop.bought[offer.id] = boughtCount(save, offer.id) + 1;
   save.stats.shopBuys++;
-  return { ok: true, text, rare };
+  return { ok: true, text, rare, items: out.items, ref: entry.ref };
 }
 
-function applySpecial(save, id, active, inv, rng) {
+function applySpecial(save, id, active, inv, rng, out = {}) {
   if (id === 'xp_trank') {
     const ups = addXp(active, 600);
     return `+600 XP${ups ? ` · Level ${active.level}!` : ''}`;
@@ -119,6 +120,7 @@ function applySpecial(save, id, active, inv, rng) {
       if (id === 'futter_paket') for (let k = 0; k < 10 && ITEMS[item].category !== 'food'; k++) item = rollLoot(rng, 0);
       if (inv.add(item, 1)) got[item] = (got[item] || 0) + 1;
     }
+    out.items = got;
     return Object.entries(got).map(([k, n]) => `${n}× ${ITEMS[k].icon}`).join(' ');
   }
   if (id === 'mythos_kapsel') {

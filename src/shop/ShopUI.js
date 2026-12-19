@@ -6,6 +6,7 @@ import { CURRENCY, CRYSTALS } from '../systems/ProgressionSystem.js';
 import { SKINS } from '../creatures/Cosmetics.js';
 import { thumbAttr } from '../ui/Thumbnailer.js';
 import { esc } from '../ui/dom.js';
+import { playKloOpening } from './KloOpening.js';
 
 const priceHtml = (p) => (p.crystals ? `${CRYSTALS.icon} ${p.crystals}` : `${CURRENCY.icon} ${p.coins}`);
 
@@ -140,8 +141,11 @@ export class ShopUI {
         if (a !== 'yes') return false;
         const r = buy(save, target);
         if (!r.ok) { this.game.audio.play('deny'); ui.toast(esc(r.reason)); return false; }
-        this.game.audio.play(r.rare ? 'rareBuy' : 'buy');
-        ui.toast(`🛒 Gekauft: <b>${esc(r.text)}</b>`, 'good');
+        if (r.ref === 'gluecks_klo') playKloOpening(ui, this.game.audio, r.items);
+        else {
+          this.game.audio.play(r.rare ? 'rareBuy' : 'buy');
+          ui.toast(`🛒 Gekauft: <b>${esc(r.text)}</b>`, 'good');
+        }
         if (!this.game.activeCreature() && save.activeCreature != null) this.game.lobby.setActiveCreature(this.game.activeCreature());
         this.game.lobby.setActiveCreature(this.game.activeCreature());
         this.game.persist();
