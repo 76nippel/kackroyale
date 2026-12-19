@@ -34,29 +34,61 @@ import { dailyChallenge } from '../progression/DungeonSystem.js';
 import { currentStep, skipTutorial, TUTORIAL_STEPS } from '../progression/TutorialSystem.js';
 import { creatureElements, teamSynergies, advantageVs, BIOME_ELEMENT, elIcon, elName } from '../creatures/ElementSystem.js';
 
-// [id, label, icon, area style]
+// [panel id, label, area style]
 const TABS = [
-  ['mensch', 'Customizing', '🧍', 'custom'],
-  ['basis', 'Basis', '🏠', 'misc'],
-  ['fuettern', 'Füttern', '🍽️', 'custom'],
-  ['shop', 'Shop', '🛒', 'shop'],
-  ['inventar', 'Inventar', '🎒', 'inv'],
-  ['kackdex', 'Kackdex', '📖', 'dex'],
-  ['kollektion', 'Kollektion', '💩', 'dex'],
-  ['fusion', 'Fusionslabor', '⚛️', 'fusion'],
-  ['labor', 'Evolutionslabor', '🧪', 'evo'],
-  ['training', 'Training', '🏋️', 'evo'],
-  ['faehigkeiten', 'Fähigkeiten', '🌟', 'evo'],
-  ['dungeon', 'Dungeon', '🕳️', 'misc'],
-  ['raid', 'Boss-Raid', '👑', 'misc'],
-  ['brut', 'Brutstation', '🥚', 'misc'],
-  ['belohnungen', 'Belohnungen', '🎁', 'misc'],
-  ['aufgaben', 'Aufgaben', '📜', 'quests'],
-  ['profil', 'Profil', '📊', 'misc'],
-  ['upgrades', 'Upgrades', '⬆️', 'misc'],
-  ['erfolge', 'Erfolge', '🏆', 'misc'],
-  ['optionen', 'Optionen', '⚙️', 'misc'],
+  ['mensch', 'Aussehen', 'custom'],
+  ['basis', 'Basis', 'misc'],
+  ['fuettern', 'Füttern', 'custom'],
+  ['shop', 'Shop', 'shop'],
+  ['inventar', 'Inventar', 'inv'],
+  ['kackdex', 'Arten', 'dex'],
+  ['kollektion', 'Meine Kreaturen', 'dex'],
+  ['fusion', 'Fusionslabor', 'fusion'],
+  ['labor', 'Evolution', 'evo'],
+  ['faehigkeiten', 'Fähigkeiten', 'evo'],
+  ['arena', 'Arena', 'misc'],
+  ['training', 'Training', 'evo'],
+  ['dungeon', 'Dungeon', 'misc'],
+  ['raid', 'Boss-Raid', 'misc'],
+  ['brut', 'Brutstation', 'misc'],
+  ['belohnungen', 'Tägliche Belohnung', 'misc'],
+  ['aufgaben', 'Aufgaben', 'quests'],
+  ['profil', 'Profil', 'misc'],
+  ['erfolge', 'Erfolge', 'misc'],
+  ['upgrades', 'Upgrades', 'misc'],
+  ['optionen', 'Optionen', 'misc'],
 ];
+// left navigation: [label, panel ids]; groups with several panels get sub-tabs at the top of the side panel
+const NAV = [
+  ['Mensch', ['fuettern', 'mensch']], ['Basis', ['basis', 'brut']], ['Shop', ['shop', 'upgrades']], ['Inventar', ['inventar']],
+  ['Kackdex', ['kackdex', 'kollektion']], ['Labor', ['fusion', 'labor', 'faehigkeiten']], ['Kämpfen', ['arena', 'training', 'dungeon', 'raid']],
+  ['Belohnungen', ['belohnungen', 'aufgaben']], ['Profil', ['profil', 'erfolge']], ['Optionen', ['optionen']],
+];
+const groupOf = (tab) => NAV.find((g) => g[1].includes(tab));
+
+// "Kämpfen → Arena": the biome picker as a panel (the ARENA button in the top bar opens the same list as a window)
+class ArenaPanel {
+  constructor(lobbyUI) {
+    this.lui = lobbyUI;
+    this.game = lobbyUI.game;
+    this.preset = 'collection';
+  }
+
+  render(root) {
+    const uid = this.game.save.activeCreature;
+    if (uid == null) {
+      root.innerHTML = '<h2>Arena</h2><p class="muted">Du hast noch keine Kackwurst. Produziere zuerst eine!</p><button class="btn go" data-go="fuettern">Zum Füttern</button>';
+    } else {
+      const { teamHtml, cards } = this.lui.arenaHtml(uid);
+      root.innerHTML = `<h2>Arena</h2>${teamHtml}<div class="biomes">${cards}</div>`;
+    }
+    root.onclick = (e) => {
+      if (e.target.closest('[data-go]')) { this.lui.open('fuettern'); return; }
+      const a = e.target.closest('[data-m]')?.dataset.m;
+      if (a?.startsWith('b:')) { this.game.audio.play('click'); this.game.startArena(uid, a.slice(2)); }
+    };
+  }
+}
 
 export class LobbyUI {
   constructor(ui) {
@@ -68,7 +100,7 @@ export class LobbyUI {
     this.el = el(`
       <div class="lobby hidden">
         <div class="topbar">
-          <div class="brand">💩 KACKROYALE</div>
+          <div class="brand">KACKROYALE</div>
           <div class="cur" title="${CURRENCY.name}">${CURRENCY.icon} <b data-l="cur">0</b></div>
           <div class="cur crys" title="${CRYSTALS.name}">${CRYSTALS.icon} <b data-l="crys">0</b></div>
           <div class="plvl" title="Spielerlevel"><b data-l="plvl">Lv 1</b><div class="sbar"><i data-l="pxp"></i></div></div>
@@ -78,13 +110,16 @@ export class LobbyUI {
           <button class="btn go" data-l="arena">⚔ ARENA</button>
           <button class="btn small" data-l="menu">Menü</button>
         </div>
-        <nav class="tabs">${TABS.map(([id, label, icon]) => `<button class="tab" data-tab="${id}"><span>${icon}</span>${label}<i class="badge hidden" data-badge="${id}"></i></button>`).join('')}</nav>
+        <nav class="tabs">${NAV.map(([label, ids], i) => `<button class="tab" data-tab="${ids[0]}" data-nav="${i}">${label}<i class="badge hidden" data-badge="n${i}"></i></button>`).join('')}</nav>
         <div class="tutbox hidden" data-l="tut"></div>
-        <section class="panel side"></section>
+        <section class="panel side"><nav class="subtabs hidden"></nav><div class="pbody"></div></section>
       </div>`);
     ui.root.appendChild(this.el);
     this.side = this.el.querySelector('.side');
+    this.subEl = this.el.querySelector('.subtabs');
+    this.body = this.el.querySelector('.pbody');
     this.panels = {
+      arena: new ArenaPanel(this),
       mensch: new HumanCustomizer(this),
       fuettern: new FeedPanel(this),
       shop: new ShopUI(this),
@@ -138,8 +173,8 @@ export class LobbyUI {
     });
   }
 
-  // biome selection before a run
-  pickArena(uid) {
+  // team summary + biome cards, used by the ARENA window and the "Kämpfen → Arena" panel
+  arenaHtml(uid) {
     const ar = this.game.save.arena;
     const save = this.game.save;
     if (teamOf(save)[0]?.uid !== uid) setTeamSlot(save, 0, uid);
@@ -167,6 +202,12 @@ export class LobbyUI {
         <span class="small">${open ? `${ar.completed[id] ? '🏆 abgeschlossen · ' : ''}Rekord ${ar.best[id] || 0} Punkte · Welle ${ar.waveBest?.[id] || 0} · Beute ×${b.reward}` : `🔒 Besiege zuerst den Boss in ${esc(prev?.name || '')}`}</span>
       </button>`;
     }).join('');
+    return { teamHtml, cards };
+  }
+
+  // biome selection before a run
+  pickArena(uid) {
+    const { teamHtml, cards } = this.arenaHtml(uid);
     this.ui.modal(`<h3>Arena wählen</h3>${teamHtml}<div class="biomes">${cards}</div><div class="row end"><button class="btn" data-m="cancel">Abbrechen</button></div>`, (a) => {
       if (!a?.startsWith('b:')) return a === 'none';
       this.game.startArena(uid, a.slice(2));
@@ -178,8 +219,9 @@ export class LobbyUI {
     if (!this.panels[tab]) tab = 'mensch';
     if (this.game.lobby.busy) return;
     this.tab = tab;
-    for (const b of this.el.querySelectorAll('[data-tab]')) b.classList.toggle('on', b.dataset.tab === tab);
-    this.el.dataset.area = TABS.find((t) => t[0] === tab)[3];
+    const grp = groupOf(tab);
+    for (const b of this.el.querySelectorAll('.tabs [data-tab]')) b.classList.toggle('on', NAV[b.dataset.nav] === grp);
+    this.el.dataset.area = TABS.find((t) => t[0] === tab)[2];
     const panel = this.panels[tab];
     this.game.lobby.setPreset(panel.preset || 'human');
     // only the two labs show creatures on the pedestals
@@ -223,6 +265,11 @@ export class LobbyUI {
     tb.classList.toggle('hidden', !st);
     if (st) tb.innerHTML = `<b>🎓 Tutorial ${TUTORIAL_STEPS.indexOf(st) + 1}/${TUTORIAL_STEPS.length}: ${esc(st.title)}</b> <span>${esc(st.text)}</span>
       <button class="btn small go" data-tut="go">Hingehen</button><button class="btn small" data-tut="skip">Überspringen</button>`;
+    // a group shows the sum of its panels' badges ('!' counts as 1)
+    NAV.forEach(([, ids], i) => {
+      const vals = ids.map((id) => badges[id]).filter(Boolean);
+      badges[`n${i}`] = vals.length === 1 ? vals[0] : vals.reduce((a, v) => a + (typeof v === 'number' ? v : 1), 0);
+    });
     for (const b of this.el.querySelectorAll('[data-badge]')) {
       const n = badges[b.dataset.badge];
       b.classList.toggle('hidden', !n);
@@ -233,9 +280,13 @@ export class LobbyUI {
   refresh() {
     this.refreshTop();
     const scroll = this.side.scrollTop;
-    this.side.innerHTML = '';
-    this.side.onclick = this.side.onchange = this.side.oninput = null;
-    this.panels[this.tab].render(this.side);
+    const ids = groupOf(this.tab)[1];
+    this.subEl.classList.toggle('hidden', ids.length < 2);
+    this.subEl.innerHTML = ids.length < 2 ? '' : ids.map((id) => `<button class="subtab ${id === this.tab ? 'on' : ''}" data-tab="${id}">${TABS.find((t) => t[0] === id)[1]}<i class="badge hidden" data-badge="${id}"></i></button>`).join('');
+    this.refreshTop(); // fills the sub-tab badges that were just created
+    this.body.innerHTML = '';
+    this.body.onclick = this.body.onchange = this.body.oninput = null;
+    this.panels[this.tab].render(this.body);
     this.side.scrollTop = scroll;
     this.ui.thumbs.fill(this.side);
   }

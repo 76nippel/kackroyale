@@ -9,7 +9,6 @@ export class MainMenu {
     this.el = el(`
       <div class="menu hidden">
         <div class="menu-title">
-          <div class="logo-poop">💩</div>
           <h1>KACKROYALE</h1>
           <h2>THE LAST SHIT</h2>
         </div>

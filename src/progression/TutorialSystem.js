@@ -7,7 +7,7 @@ export const TUTORIAL_STEPS = [
   { id: 'produce', title: 'Erste Produktion', text: 'Lege Essen in die Futterplätze und drücke PRODUZIEREN.', tab: 'fuettern', count: stat('produced') },
   { id: 'creature', title: 'Erste Kreatur', text: 'Öffne die Kollektion und sieh dir deine Kackwurst an.', tab: 'kollektion', flag: 'tab_kollektion', need: (s) => s.creatures.length > 0 },
   { id: 'kackdex', title: 'Kackdex', text: 'Öffne den Kackdex und schau, welche Arten es gibt.', tab: 'kackdex', flag: 'tab_kackdex' },
-  { id: 'arena', title: 'Erste Arena', text: 'Klicke oben auf ⚔ ARENA und kämpfe eine Runde.', count: stat('runs') },
+  { id: 'arena', title: 'Erste Arena', text: 'Gehe zu Kämpfen → Arena und kämpfe eine Runde.', tab: 'arena', count: stat('runs') },
   { id: 'inventory', title: 'Inventar', text: 'Öffne das Inventar und klicke einen Gegenstand an.', tab: 'inventar', flag: 'inventar' },
   { id: 'training', title: 'Training', text: 'Schicke eine Kreatur ins Training und hole sie danach ab.', tab: 'training', count: stat('trainings') },
   { id: 'fusion', title: 'Fusion', text: 'Verschmelze im Fusionslabor zwei Kreaturen.', tab: 'fusion', count: stat('fusions') },

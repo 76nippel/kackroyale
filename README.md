@@ -87,6 +87,9 @@ npm test         # Logik-Tests (Datenbanken, Save-System, Produktion, Evolution,
 - **Speichern**: Autosave jede Minute, bei jeder Aktion und beim Verlassen; „Jetzt speichern“; alle 15 Minuten eine Sicherung (die letzten 5), auch manuell; Wiederherstellen; Export als Text oder Datei. Ist der Spielstand beschädigt, lädt das Spiel automatisch die letzte funktionierende Sicherung und sagt Bescheid.
 - **Tutorial**: 10 Schritte, die nur durch echtes Benutzen zählen. Überspringbar, unter Optionen jederzeit neu startbar. Belohnung pro Schritt nur einmal.
 
+## Menü-Aufbau
+Linke Leiste mit 10 Bereichen, zusammengehörige Seiten liegen als Unter-Tabs oben im Panel: Mensch (Füttern, Aussehen) · Basis (Basis, Brutstation) · Shop (Shop, Upgrades) · Inventar · Kackdex (Arten, Meine Kreaturen) · Labor (Fusionslabor, Evolution, Fähigkeiten) · Kämpfen (Arena, Training, Dungeon, Boss-Raid) · Belohnungen (Tägliche Belohnung, Aufgaben) · Profil (Profil, Erfolge) · Optionen. Oberfläche im Pixel-Stil (Schrift Pixelify Sans, eckige Kanten, keine Verläufe, keine sichtbaren Scrollbalken).
+
 ## Struktur
 
 ```
