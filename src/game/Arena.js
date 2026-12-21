@@ -17,6 +17,7 @@ import { ArenaHazards } from '../arena/ArenaHazards.js';
 import { SewerKit } from '../arena/SewerKit.js';
 import { SewerEnvironment } from '../arena/SewerEnvironment.js';
 import { ArenaEvents } from '../arena/ArenaEvents.js';
+import { buildPlatforms } from '../arena/ArenaPlatforms.js';
 
 const HALF = 32;
 const WALL_H = 5;
@@ -35,8 +36,9 @@ export class Arena {
     this.biomeId = biomeId;
     this.biome = getBiome(biomeId);
     this.gravity = this.biome.gravity;
-    this.scene.background = new THREE.Color(this.biome.sky);
-    this.scene.fog = new THREE.Fog(this.biome.sky, ...this.biome.fog);
+    // a bit lighter than the raw biome sky so the arenas aren't pitch black
+    this.scene.background = new THREE.Color(this.biome.sky).lerp(new THREE.Color('#3a3a30'), 0.35);
+    this.scene.fog = new THREE.Fog(this.scene.background, this.biome.fog[0] * 1.5, this.biome.fog[1] * 1.4);
     this.time = 0;
     this.paused = false;
     this.over = false;
@@ -57,6 +59,9 @@ export class Arena {
     this.buildWorld();
     this.hazards = new ArenaHazards(this, HALF);
     this.env = new SewerEnvironment(this, HALF, SECRET);
+    // everything already placed on the floor keeps a free radius around it
+    const reserved = this.scene.children.filter((o) => Math.abs(o.position.x) < HALF && o.position.z > SECRET.minZ && (o.position.x || o.position.z)).map((o) => [o.position.x, o.position.z]);
+    buildPlatforms(this, reserved);
     this.events = new ArenaEvents(this);
     this.hitStop = 0;
     this.chain = { n: 0, t: 0 }; // hit combo
@@ -156,8 +161,8 @@ export class Arena {
   buildWorld() {
     const s = this.scene;
     const B = this.biome;
-    s.add(new THREE.HemisphereLight(B.hemi[0], B.hemi[1], B.hemi[2]));
-    const moon = new THREE.DirectionalLight(B.sun, B.sunI);
+    s.add(new THREE.HemisphereLight(B.hemi[0], B.hemi[1], B.hemi[2] * 1.7));
+    const moon = new THREE.DirectionalLight(B.sun, B.sunI * 2.4);
     moon.position.set(10, 30, 15);
     s.add(moon);
     s.add(moon.target);
@@ -277,8 +282,10 @@ export class Arena {
   }
 
   // ---------- physics helpers ----------
-  resolveCollision(pos, r) {
+  resolveCollision(pos, r, y = 0) {
     for (const c of this.colliders) {
+      if (c.top != null && y >= c.top - 0.05) continue; // standing on top of it
+
       const cx = Math.max(c.minX, Math.min(pos.x, c.maxX));
       const cz = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
       const dx = pos.x - cx, dz = pos.z - cz;
@@ -300,6 +307,15 @@ export class Arena {
     const b = this.bounds;
     pos.x = Math.max(b.minX + r, Math.min(b.maxX - r, pos.x));
     pos.z = Math.max(b.minZ + r, Math.min(b.maxZ - r, pos.z));
+  }
+
+  // height of the walkable surface under pos (0 = floor, else the top of a platform)
+  groundAt(pos, y = Infinity) {
+    let g = 0;
+    for (const c of this.colliders) {
+      if (c.top != null && c.top > g && c.top <= y + 0.35 && pos.x > c.minX - 0.2 && pos.x < c.maxX + 0.2 && pos.z > c.minZ - 0.2 && pos.z < c.maxZ + 0.2) g = c.top;
+    }
+    return g;
   }
 
   hitsWall(pos) {

@@ -203,7 +203,7 @@ export class Player {
 
     // dodge roll (C): short dash with invulnerability, costs stamina
     this.rollCd = Math.max(0, (this.rollCd || 0) - dt);
-    if (input.pressed('KeyC') && this.rollCd <= 0 && this.stamina >= 20 && this.y < 0.3) {
+    if (input.pressed('KeyC') && this.rollCd <= 0 && this.stamina >= 20 && this.grounded) {
       this.rolling = ROLL_TIME;
       this.rollCd = 0.65;
       this.stamina -= 20;
@@ -246,7 +246,9 @@ export class Player {
     this.pos.addScaledVector(this.vel, dt);
     this.pos.addScaledVector(this.external, dt);
     this.external.multiplyScalar(Math.max(0, 1 - dt * 6));
-    a.resolveCollision(this.pos, this.radius);
+    a.resolveCollision(this.pos, this.radius, this.y);
+    // walked off a platform edge: start falling
+    if (this.grounded && a.groundAt(this.pos, this.y) < this.y - 0.05) { this.grounded = false; this.vy = 0; }
 
     // facing: towards camera forward while attacking, else movement direction
     let want = this.facing;
@@ -275,8 +277,9 @@ export class Player {
       this.vy -= GRAVITY * (a.gravity || 1) * dt;
       this.y += this.vy * dt;
       this.peakFall = Math.min(this.peakFall, this.vy);
-      if (this.y <= 0) {
-        this.y = 0;
+      const ground = a.groundAt(this.pos, this.y - this.vy * dt);
+      if (this.y <= ground && this.vy <= 0) {
+        this.y = ground;
         this.grounded = true;
         this.jumpsLeft = 1;
         this.model.userData.squash = 1;
