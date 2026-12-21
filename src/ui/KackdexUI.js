@@ -2,14 +2,14 @@
 // picks the arena creature. It works on the real save.creatures: the pick is save.activeCreature,
 // which Game.startArena hands to Arena/Player (model, stats, mutations, skins, specials).
 import { SPECIES_LIST, getSpecies, dexNumber, evolvesFrom, isDivine, rarityTier, RARITY_TIERS } from '../creatures/CreatureDatabase.js';
-import { isDiscovered, dexProgress } from '../creatures/Kackdex.js';
+import { isDiscovered, dexProgress, registerCreature } from '../creatures/Kackdex.js';
 import { ELEMENTS, ITEMS } from '../inventory/FoodDatabase.js';
 import { MUTATIONS, COMBOS } from '../creatures/MutationSystem.js';
 import { SPECIALS } from '../game/CombatSystem.js';
 import { RECIPES, getTier } from '../fusion/FusionDatabase.js';
 import { thumbAttr, creatureThumb } from './Thumbnailer.js';
 import { esc, statBar } from './dom.js';
-import { computeStats, displayName, MAX_LEVEL } from '../creatures/Creature.js';
+import { computeStats, displayName, MAX_LEVEL, createCreature } from '../creatures/Creature.js';
 import { SKINS, ACCESSORIES } from '../creatures/Cosmetics.js';
 import { specialKeysFor } from '../game/Player.js';
 import { teamOf, setTeamSlot, removeFromTeam } from '../progression/TeamSystem.js';
@@ -159,7 +159,7 @@ export class KackdexUI {
       <div class="small">Mutationen entdeckt: ${save.kackdex.mutationsSeen.length} / ${Object.keys(MUTATIONS).length} · Arena-Kreatur: ${act ? `<b class="gold-text">★ ${esc(displayName(act))}</b> (Lv ${act.level})` : '<span class="muted">keine</span>'}</div>
       ${this.teamBar()}
       ${this.fusionRegister()}
-      ${shown ? this.creatureDetail(shown) : sel ? this.detail(sel) + (isDiscovered(save, sel.id) ? '<p class="small muted">Du besitzt keine Kackwurst dieser Art. Produziere, entwickle oder fusioniere eine, um sie in der Arena zu spielen.</p>' : '') : '<p class="muted small">Wähle eine Kackwurst, um sie anzusehen und als Arena-Kreatur festzulegen.</p>'}
+      ${shown ? this.creatureDetail(shown) : sel ? this.detail(sel) + (!isDiscovered(save, sel.id) ? '' : save.unlockedAll ? `<button class="btn go" data-summon="${sel.id}">HOLEN UND ALS ARENA-KREATUR AUSWÄHLEN</button>` : '<p class="small muted">Du besitzt keine Kackwurst dieser Art. Produziere, entwickle oder fusioniere eine, um sie in der Arena zu spielen.</p>') : '<p class="muted small">Wähle eine Kackwurst, um sie anzusehen und als Arena-Kreatur festzulegen.</p>'}
       ${this.filters()}
       <div class="dex">${this.grid()}</div>`;
     root.oninput = (e) => {
@@ -192,6 +192,15 @@ export class KackdexUI {
       }
       const tsel = t.closest('[data-tsel]');
       if (tsel) { const c = save.creatures.find((x) => x.uid === Number(tsel.dataset.tsel)); if (c) { this.selected = c.speciesId; this.selUid = c.uid; this.lui.refresh(); } return; }
+      // "alles frei" (this device only): every species can be taken into the fight
+      const summon = t.closest('[data-summon]');
+      if (summon && save.unlockedAll) {
+        const c = createCreature(save.nextUid++, summon.dataset.summon, { level: MAX_LEVEL });
+        save.creatures.push(c);
+        registerCreature(save, c);
+        this.choose(c.uid);
+        return;
+      }
       const pick = t.closest('[data-pick]');
       if (pick) { this.choose(Number(pick.dataset.pick)); return; }
       const fight = t.closest('[data-fight]');
