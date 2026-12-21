@@ -7,6 +7,7 @@ import { refreshQuests, questProgress, claimQuest, dayIndex, setState, claimSet,
 import { getSpecies } from '../creatures/CreatureDatabase.js';
 import { dexProgress } from '../creatures/Kackdex.js';
 import { esc } from './dom.js';
+import { unlockAll, UNLOCK_CODE } from '../systems/UnlockAll.js';
 
 export class UpgradesUI {
   constructor(lobbyUI) {
@@ -196,6 +197,9 @@ export class OptionsUI {
       <h3>Tutorial</h3>
       <p class="small">${t.active ? `Läuft: ${tDone}/${TUTORIAL_STEPS.length} Schritte erledigt.` : t.skipped ? 'Übersprungen.' : tDone >= TUTORIAL_STEPS.length ? 'Abgeschlossen ✔' : 'Nicht aktiv.'}</p>
       <div class="row"><button class="btn small" data-act="tutorial">${t.active ? 'Tutorial von vorn' : 'Tutorial starten'}</button>${t.active ? '<button class="btn small" data-act="tutskip">Überspringen</button>' : ''}</div>
+      <h3>Geheimcode</h3>
+      <div class="row"><input type="text" class="code-in" maxlength="20" placeholder="Code eingeben" autocomplete="off"><button class="btn small" data-act="code">Einlösen</button></div>
+      <p class="small muted">${game.save.unlockedAll ? 'Auf diesem Gerät ist alles freigeschaltet ✔' : 'Gilt nur für den Spielstand auf diesem Gerät.'}</p>
       <h3>Spielstand</h3>
       <p class="small muted">Version ${game.save.version} · Autosave jede Minute und bei jeder Aktion${ss.lastSaved ? ` · zuletzt gespeichert ${new Date(ss.lastSaved).toLocaleTimeString('de-DE')}` : ''}. Alle 15 Minuten entsteht automatisch eine Sicherung (die letzten ${SNAP_MAX} bleiben).${ss.lastError ? ` <span class="bad">Letzter Fehler: ${esc(ss.lastError)}</span>` : ''}</p>
       <div class="row">
@@ -233,7 +237,15 @@ export class OptionsUI {
       if (!act) return;
       const ui = this.lui.ui;
       this.game.audio.play('click');
-      if (act === 'fullscreen') {
+      if (act === 'code') {
+        if (root.querySelector('.code-in').value.trim().toUpperCase() !== UNLOCK_CODE) { this.game.audio.play('deny'); ui.toast('Falscher Code.'); return; }
+        unlockAll(this.game.save);
+        this.game.persist(true);
+        this.game.audio.play('fusionLegendary');
+        ui.bigText('ALLES FREI!', 'gold');
+        this.lui.refresh();
+        this.lui.refreshTop();
+      } else if (act === 'fullscreen') {
         const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
         Promise.resolve(p).catch(() => ui.toast('Vollbild wird hier vom Browser blockiert.')).finally(() => setTimeout(() => this.lui.refresh(), 200));
       } else if (act === 'save') {
